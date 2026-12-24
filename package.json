@@ -1,0 +1,30 @@
+{
+  "name": "kehua-study-star",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "深圳市南山区南外集团科华学校李嘉英专属高效学习与反馈系统（五年级至高三）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js",
+    "check": "tsc --noEmit && node --check server.js"
+  },
+  "dependencies": {
+    "compression": "^1.8.0",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.0.0",
+    "firebase": "^11.4.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  }
+}

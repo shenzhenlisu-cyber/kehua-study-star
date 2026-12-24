@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "Student Profile",
+      "description": "Learner grade/subject preference and aggregate mastery progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 60 },
+        "schoolName": { "type": "string", "maxLength": 100 },
+        "currentGradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
+        "currentSubjectId": {
+          "type": "string",
+          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+        },
+        "totalXp": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "completedNodesCount": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "studentName",
+        "schoolName",
+        "currentGradeId",
+        "currentSubjectId",
+        "totalXp",
+        "streakDays",
+        "completedNodesCount",
+        "updatedAt"
+      ]
+    },
+    "KnowledgeProgress": {
+      "title": "Knowledge Node Progress",
+      "description": "Per-node six-step mastery state, score metrics, and star rating.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "nodeId": { "type": "string", "maxLength": 80 },
+        "gradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
+        "subjectId": {
+          "type": "string",
+          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+        },
+        "status": {
+          "type": "string",
+          "pattern": "^(unstarted|red|yellow|green)$"
+        },
+        "currentStep": { "type": "number" },
+        "stars": { "type": "number" },
+        "diagnosticScore": { "type": "number" },
+        "firstQuizScore": { "type": "number" },
+        "retestScore": { "type": "number" },
+        "attempts": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "nodeId",
+        "gradeId",
+        "subjectId",
+        "status",
+        "currentStep",
+        "stars",
+        "diagnosticScore",
+        "firstQuizScore",
+        "retestScore",
+        "attempts",
+        "updatedAt"
+      ]
+    },
+    "MistakeCard": {
+      "title": "Mistake Notebook Card",
+      "description": "Targeted wrong-answer record with error diagnosis tag and resolution flag.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "nodeId": { "type": "string", "maxLength": 80 },
+        "gradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
+        "subjectId": {
+          "type": "string",
+          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+        },
+        "nodeTitle": { "type": "string", "maxLength": 120 },
+        "questionId": { "type": "string", "maxLength": 64 },
+        "prompt": { "type": "string", "maxLength": 600 },
+        "wrongAnswer": { "type": "string", "maxLength": 300 },
+        "correctAnswer": { "type": "string", "maxLength": 300 },
+        "errorTag": { "type": "string", "maxLength": 60 },
+        "explanation": { "type": "string", "maxLength": 800 },
+        "resolved": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "nodeId",
+        "gradeId",
+        "subjectId",
+        "nodeTitle",
+        "questionId",
+        "prompt",
+        "wrongAnswer",
+        "correctAnswer",
+        "errorTag",
+        "explanation",
+        "resolved",
+        "updatedAt"
+      ]
+    },
+    "StudyLog": {
+      "title": "Study Activity Log",
+      "description": "Immutable learning stage completion log for mastery analytics and feedback reports.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "gradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
+        "subjectId": {
+          "type": "string",
+          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+        },
+        "nodeId": { "type": "string", "maxLength": 80 },
+        "nodeTitle": { "type": "string", "maxLength": 120 },
+        "stage": {
+          "type": "string",
+          "pattern": "^(diagnostic|quiz|correction|retest|mastered)$"
+        },
+        "score": { "type": "number" },
+        "xpEarned": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "gradeId",
+        "subjectId",
+        "nodeId",
+        "nodeTitle",
+        "stage",
+        "score",
+        "xpEarned",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/studentProfiles/{profileId}": {
+      "schema": "StudentProfile",
+      "description": "Owner-scoped learner profile and aggregate metrics."
+    },
+    "/knowledgeProgress/{progressId}": {
+      "schema": "KnowledgeProgress",
+      "description": "Owner-scoped knowledge point six-step mastery records."
+    },
+    "/mistakeCards/{mistakeId}": {
+      "schema": "MistakeCard",
+      "description": "Owner-scoped mistake notebook entries for targeted correction."
+    },
+    "/studyLogs/{logId}": {
+      "schema": "StudyLog",
+      "description": "Owner-scoped learning history records for feedback reports."
+    }
+  }
+}

@@ -1,0 +1,221 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection studentProfiles (ID: {profileId} == owner uid)
+//    fields: ownerId: string (required, immutable, <= 128), studentName: string (required, 1..60),
+//            schoolName: string (required, 1..100), currentGradeId: string (enum g5..g12),
+//            currentSubjectId: string (enum chinese|math|english|physics|chemistry|biology),
+//            totalXp: number (0..1000000), streakDays: number (0..3650),
+//            completedNodesCount: number (0..5000), updatedAt: string (19..40)
+// 2. Collection knowledgeProgress (ID: {uid}_{nodeId})
+//    fields: ownerId: string (required, immutable, <= 128), nodeId: string (required, immutable, 1..80),
+//            gradeId: string (enum g5..g12, immutable), subjectId: string (enum, immutable),
+//            status: string (enum unstarted|red|yellow|green), currentStep: number (1..6),
+//            stars: number (0..3), diagnosticScore: number (0..100), firstQuizScore: number (0..100),
+//            retestScore: number (0..100), attempts: number (0..1000), updatedAt: string (19..40)
+// 3. Collection mistakeCards (ID: {uid}_{nodeId}_{questionId})
+//    fields: ownerId: string (required, immutable, <= 128), nodeId: string (required, immutable, 1..80),
+//            gradeId: string (enum, immutable), subjectId: string (enum, immutable),
+//            nodeTitle: string (1..120), questionId: string (required, immutable, 1..64),
+//            prompt: string (1..600), wrongAnswer: string (0..300), correctAnswer: string (1..300),
+//            errorTag: string (1..60), explanation: string (1..800), resolved: bool, updatedAt: string (19..40)
+// 4. Collection studyLogs (ID: auto-generated)
+//    fields: ownerId: string (required, immutable, <= 128), gradeId: string (enum), subjectId: string (enum),
+//            nodeId: string (1..80), nodeTitle: string (1..120),
+//            stage: string (enum diagnostic|quiz|correction|retest|mastered),
+//            score: number (0..100), xpEarned: number (0..500), createdAt: string (19..40)
+//
+// Access Matrix:
+// - studentProfiles: get/create/update/delete: owner (profileId == request.auth.uid); list: owner (resource.data.ownerId == request.auth.uid)
+// - knowledgeProgress: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces deterministic doc ID)
+// - mistakeCards: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces deterministic doc ID)
+// - studyLogs: get/list/create/delete: owner (ownerId == request.auth.uid); update: denied (append-only)
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidGradeId(val) {
+      return val in ['g5', 'g6', 'g7', 'g8', 'g9', 'g10', 'g11', 'g12'];
+    }
+
+    function isValidSubjectId(val) {
+      return val in ['chinese', 'math', 'english', 'physics', 'chemistry', 'biology'];
+    }
+
+    function isValidStatus(val) {
+      return val in ['unstarted', 'red', 'yellow', 'green'];
+    }
+
+    function isValidStage(val) {
+      return val in ['diagnostic', 'quiz', 'correction', 'retest', 'mastered'];
+    }
+
+    function isValidIsoTimestamp(val) {
+      return val is string && val.size() >= 19 && val.size() <= 40;
+    }
+
+    function isValidStudentProfile(data) {
+      return hasRequiredFields([
+          'ownerId', 'studentName', 'schoolName', 'currentGradeId',
+          'currentSubjectId', 'totalXp', 'streakDays', 'completedNodesCount', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'studentName', 'schoolName', 'currentGradeId',
+          'currentSubjectId', 'totalXp', 'streakDays', 'completedNodesCount', 'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.studentName, 1, 60)
+        && isValidString(data.schoolName, 1, 100)
+        && isValidGradeId(data.currentGradeId)
+        && isValidSubjectId(data.currentSubjectId)
+        && isValidNumberRange(data.totalXp, 0, 1000000)
+        && isValidNumberRange(data.streakDays, 0, 3650)
+        && isValidNumberRange(data.completedNodesCount, 0, 5000)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidKnowledgeProgress(data) {
+      return hasRequiredFields([
+          'ownerId', 'nodeId', 'gradeId', 'subjectId', 'status', 'currentStep',
+          'stars', 'diagnosticScore', 'firstQuizScore', 'retestScore', 'attempts', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'nodeId', 'gradeId', 'subjectId', 'status', 'currentStep',
+          'stars', 'diagnosticScore', 'firstQuizScore', 'retestScore', 'attempts', 'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.nodeId, 1, 80)
+        && isValidGradeId(data.gradeId)
+        && isValidSubjectId(data.subjectId)
+        && isValidStatus(data.status)
+        && isValidNumberRange(data.currentStep, 1, 6)
+        && isValidNumberRange(data.stars, 0, 3)
+        && isValidNumberRange(data.diagnosticScore, 0, 100)
+        && isValidNumberRange(data.firstQuizScore, 0, 100)
+        && isValidNumberRange(data.retestScore, 0, 100)
+        && isValidNumberRange(data.attempts, 0, 1000)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidMistakeCard(data) {
+      return hasRequiredFields([
+          'ownerId', 'nodeId', 'gradeId', 'subjectId', 'nodeTitle', 'questionId',
+          'prompt', 'wrongAnswer', 'correctAnswer', 'errorTag', 'explanation', 'resolved', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'nodeId', 'gradeId', 'subjectId', 'nodeTitle', 'questionId',
+          'prompt', 'wrongAnswer', 'correctAnswer', 'errorTag', 'explanation', 'resolved', 'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.nodeId, 1, 80)
+        && isValidGradeId(data.gradeId)
+        && isValidSubjectId(data.subjectId)
+        && isValidString(data.nodeTitle, 1, 120)
+        && isValidString(data.questionId, 1, 64)
+        && isValidString(data.prompt, 1, 600)
+        && isValidString(data.wrongAnswer, 0, 300)
+        && isValidString(data.correctAnswer, 1, 300)
+        && isValidString(data.errorTag, 1, 60)
+        && isValidString(data.explanation, 1, 800)
+        && data.resolved is bool
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidStudyLog(data) {
+      return hasRequiredFields([
+          'ownerId', 'gradeId', 'subjectId', 'nodeId', 'nodeTitle',
+          'stage', 'score', 'xpEarned', 'createdAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'gradeId', 'subjectId', 'nodeId', 'nodeTitle',
+          'stage', 'score', 'xpEarned', 'createdAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidGradeId(data.gradeId)
+        && isValidSubjectId(data.subjectId)
+        && isValidString(data.nodeId, 1, 80)
+        && isValidString(data.nodeTitle, 1, 120)
+        && isValidStage(data.stage)
+        && isValidNumberRange(data.score, 0, 100)
+        && isValidNumberRange(data.xpEarned, 0, 500)
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    match /studentProfiles/{profileId} {
+      allow get: if isOwner(profileId);
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(profileId)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidStudentProfile(request.resource.data);
+      allow update: if isOwner(profileId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidStudentProfile(request.resource.data);
+      allow delete: if isOwner(profileId)
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /knowledgeProgress/{progressId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && progressId == request.auth.uid + '_' + request.resource.data.nodeId
+        && isValidKnowledgeProgress(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'nodeId', 'gradeId', 'subjectId'])
+        && isValidKnowledgeProgress(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /mistakeCards/{mistakeId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && mistakeId == request.auth.uid + '_' + request.resource.data.nodeId + '_' + request.resource.data.questionId
+        && isValidMistakeCard(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'nodeId', 'gradeId', 'subjectId', 'questionId'])
+        && isValidMistakeCard(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /studyLogs/{logId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidStudyLog(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

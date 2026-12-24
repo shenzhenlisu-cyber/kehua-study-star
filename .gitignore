@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.env
+.env.*
+*.log
+.DS_Store
+.firebase/
+
+# Host home directory files (when workspace is $HOME)
+/.bash_logout
+/.bashrc
+/.profile
+/.android/
+/.gradle/
+/.gemini/
+/.config/
+/.cache/
+/.npm/
+/.bun/
+/.local/
+/.ssh/
+/.gitconfig
+/upload/
