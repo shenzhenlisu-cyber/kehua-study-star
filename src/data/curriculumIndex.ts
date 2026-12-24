@@ -2,13 +2,26 @@ import type { GradeId, KnowledgeNode, SubjectId, TextbookMapping } from '../type
 import { GRADES, TEXTBOOK_MATRIX } from './curriculumMeta';
 import { PRIMARY_NODES } from './curriculumPrimary';
 import { PRIMARY_EXTENDED_NODES } from './curriculumPrimaryExtended';
+import { G5_ENGLISH_FULL_NODES } from './curriculumG5EnglishFull';
 import { MIDDLE_NODES } from './curriculumMiddle';
 import { HIGH_NODES } from './curriculumHigh';
 import { ADVANCED_MIDDLE_HIGH_NODES } from './curriculumAdvancedMiddleHigh';
 
+// For Grade 5 English, replace earlier generic placeholders with the complete uploaded
+// Shenzhen textbook Unit 1-8 + Kehua Study Guide Unit 2-6 units, while keeping the
+// G5S/KET reading extension node as unit 14.
+const FILTERED_PRIMARY_NODES = PRIMARY_NODES.filter(
+  (n) => !(n.gradeId === 'g5' && n.subjectId === 'english')
+);
+
+const FILTERED_PRIMARY_EXTENDED_NODES = PRIMARY_EXTENDED_NODES.filter(
+  (n) => !(n.gradeId === 'g5' && n.subjectId === 'english' && n.id !== 'g5-english-u5-adv')
+).map((n) => (n.id === 'g5-english-u5-adv' ? { ...n, unitNumber: 14 } : n));
+
 export const ALL_KNOWLEDGE_NODES: KnowledgeNode[] = [
-  ...PRIMARY_NODES,
-  ...PRIMARY_EXTENDED_NODES,
+  ...FILTERED_PRIMARY_NODES,
+  ...FILTERED_PRIMARY_EXTENDED_NODES,
+  ...G5_ENGLISH_FULL_NODES,
   ...MIDDLE_NODES,
   ...HIGH_NODES,
   ...ADVANCED_MIDDLE_HIGH_NODES

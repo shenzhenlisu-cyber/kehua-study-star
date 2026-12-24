@@ -1681,3 +1681,17 @@ button:disabled {
 .mobile-nav.mobile-nav-4 {
   grid-template-columns: repeat(4, 1fr);
 }
+
+.sync-btn.sync-error {
+  background: var(--brand-coral-soft);
+  color: #a82828;
+}
+
+.spin-icon {
+  animation: spin360 1s linear infinite;
+}
+
+@keyframes spin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

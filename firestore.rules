@@ -1,35 +1,18 @@
 rules_version = '2';
 
 // Assumed Data Model:
-// 1. Collection studentProfiles (ID: {profileId} == owner uid)
-//    fields: ownerId: string (required, immutable, <= 128), studentName: string (required, 1..60),
-//            schoolName: string (required, 1..100), currentGradeId: string (enum g5..g12),
-//            currentSubjectId: string (enum chinese|math|english|morality|science|physics|chemistry|biology),
-//            totalXp: int (0..1000000), streakDays: int (0..3650),
-//            completedNodesCount: int (0..5000), updatedAt: string (ISO-8601, 19..40)
-// 2. Collection knowledgeProgress (ID: {uid}_{nodeId})
-//    fields: ownerId: string (required, immutable, <= 128), nodeId: string (required, immutable, 1..80),
-//            gradeId: string (enum g5..g12, immutable), subjectId: string (enum, immutable),
-//            status: string (enum unstarted|red|yellow|green), currentStep: int (1..6),
-//            stars: int (0..3), diagnosticScore: int (0..100), firstQuizScore: int (0..100),
-//            retestScore: int (0..100), attempts: int (0..1000), updatedAt: string (ISO-8601, 19..40)
-// 3. Collection mistakeCards (ID: {uid}_{nodeId}_{questionId})
-//    fields: ownerId: string (required, immutable, <= 128), nodeId: string (required, immutable, 1..80),
-//            gradeId: string (enum, immutable), subjectId: string (enum, immutable),
-//            nodeTitle: string (1..120), questionId: string (required, immutable, 1..64),
-//            prompt: string (1..600), wrongAnswer: string (0..300), correctAnswer: string (1..300),
-//            errorTag: string (1..60), explanation: string (1..800), resolved: bool, updatedAt: string (ISO-8601, 19..40)
-// 4. Collection studyLogs (ID: auto-generated)
-//    fields: ownerId: string (required, immutable, <= 128), gradeId: string (enum), subjectId: string (enum),
-//            nodeId: string (1..80), nodeTitle: string (1..120),
-//            stage: string (enum diagnostic|quiz|correction|retest|mastered),
-//            score: int (0..100), xpEarned: int (0..500), createdAt: string (ISO-8601, 19..40)
+// 1. Collection sharedWorkspaces (ID: {workspaceId}, e.g. 'li-jiaying')
+//    Server-owned multi-device merged learning state managed exclusively via Express + firebase-admin/firestore.
+//    Direct client reads and writes are denied by default.
+// 2. Legacy/optional owner-scoped collections (studentProfiles, knowledgeProgress, mistakeCards, studyLogs)
+//    remain strictly locked to authenticated owners with bounded schemas; all other paths denied by default.
 //
 // Access Matrix:
-// - studentProfiles: get/create/update/delete: owner (profileId == request.auth.uid); list: owner (resource.data.ownerId == request.auth.uid)
-// - knowledgeProgress: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces schema then deterministic doc ID)
-// - mistakeCards: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces schema then deterministic doc ID)
-// - studyLogs: get/list/create/delete: owner (ownerId == request.auth.uid); update: denied (append-only)
+// - sharedWorkspaces: get/list/create/update/delete: denied for direct clients (server Admin SDK only)
+// - studentProfiles: owner-only with strict schema & int/ISO validation
+// - knowledgeProgress: owner-only with strict schema, deterministic doc ID & immutable keys
+// - mistakeCards: owner-only with strict schema, deterministic doc ID & immutable keys
+// - studyLogs: owner-only append-only (update denied)
 // - All other paths: denied by default.
 
 service cloud.firestore {
@@ -173,6 +156,10 @@ service cloud.firestore {
         && isValidIntRange(data.score, 0, 100)
         && isValidIntRange(data.xpEarned, 0, 500)
         && isValidIsoTimestamp(data.createdAt);
+    }
+
+    match /sharedWorkspaces/{workspaceId} {
+      allow read, write: if false;
     }
 
     match /studentProfiles/{profileId} {

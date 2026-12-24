@@ -1,23 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
   BookOpen,
   CheckCircle2,
-  Cloud,
   Compass,
-  ExternalLink,
   GraduationCap,
   Layers,
-  LogOut,
   Play,
+  RefreshCw,
   Sparkles,
   Star,
   Trophy,
+  WifiOff,
   Zap
 } from 'lucide-react';
-import { auth, signInWithGoogle, signOutAccount } from './firebase';
 import {
   ALL_KNOWLEDGE_NODES,
   getGradeInfo,
@@ -26,12 +23,12 @@ import {
 } from './data/curriculumIndex';
 import { GRADES, LOOP_STEPS, STUDENT_INFO, SUBJECTS } from './data/curriculumMeta';
 import {
-  appendStudyLog,
-  saveKnowledgeProgress,
-  saveMistakeCard,
-  saveStudentProfile,
-  subscribeUserLearningData
-} from './services/learningStore';
+  createSyncEventId,
+  fetchCloudWorkspace,
+  mergeCloudWorkspace,
+  type CloudWorkspaceResponse,
+  type MergeSyncPayload
+} from './services/cloudSync';
 import { PasscodeGate } from './components/PasscodeGate';
 import { LearningArena } from './components/LearningArena';
 import { AnalyticsView } from './components/AnalyticsAndMistakes';
@@ -49,6 +46,9 @@ import type {
 
 type ActiveTab = 'map' | 'schools' | 'analytics' | 'mistakes';
 type TierFilter = 'all' | NodeTier;
+type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
+const SESSION_KEY = 'kehua_study_passcode';
 
 const STATUS_META: Record<
   MasteryStatus,
@@ -61,10 +61,18 @@ const STATUS_META: Record<
 };
 
 export const App: React.FC = () => {
-  const [unlocked, setUnlocked] = useState<boolean>(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [authFallbackUrl, setAuthFallbackUrl] = useState<string | null>(null);
-  const [authHint, setAuthHint] = useState<string | null>(null);
+  const [passcode, setPasscode] = useState<string>(() => {
+    try {
+      return window.sessionStorage.getItem(SESSION_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const unlocked = Boolean(passcode);
+
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncRevision, setSyncRevision] = useState<number>(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('map');
   const [gradeId, setGradeId] = useState<GradeId>(STUDENT_INFO.defaultGradeId);
@@ -78,52 +86,114 @@ export const App: React.FC = () => {
   >({});
   const [mistakes, setMistakes] = useState<MistakeCardDoc[]>([]);
   const [logs, setLogs] = useState<StudyLogDoc[]>([]);
+  const [studiedSchoolIds, setStudiedSchoolIds] = useState<Record<string, boolean>>({});
   const [totalXp, setTotalXp] = useState<number>(0);
   const [streakDays, setStreakDays] = useState<number>(1);
 
   const [activeNode, setActiveNode] = useState<KnowledgeNode | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const hydratedRef = useRef<boolean>(false);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 3200);
-  };
+    }, 3000);
+  }, []);
 
+  const applyServerWorkspace = useCallback(
+    (data: CloudWorkspaceResponse, applyPreferences: boolean) => {
+      setProgressMap(data.progressMap || {});
+      setMistakes(data.mistakes || []);
+      setLogs(data.logs || []);
+      setStudiedSchoolIds(data.studiedSchoolIds || {});
+      setTotalXp(data.profile?.totalXp ?? 0);
+      setStreakDays(data.profile?.streakDays ?? 1);
+      setSyncRevision(data.revision || 1);
+      setLastSyncedAt(data.serverUpdatedAt || new Date().toISOString());
+      setSyncStatus('synced');
+
+      if (applyPreferences && data.profile) {
+        const g = getGradeInfo(data.profile.currentGradeId);
+        const s = g.subjects.includes(data.profile.currentSubjectId)
+          ? data.profile.currentSubjectId
+          : g.subjects[0];
+        setGradeId(g.id);
+        setSubjectId(s);
+      }
+    },
+    []
+  );
+
+  const pullCloudState = useCallback(
+    async (code: string, isInitial: boolean, notify = false) => {
+      if (!code) return;
+      setSyncStatus('syncing');
+      try {
+        const data = await fetchCloudWorkspace(code);
+        applyServerWorkspace(data, isInitial);
+        hydratedRef.current = true;
+        if (notify) showToast('已从云端拉取并合并最新多端进度');
+      } catch (err) {
+        console.error(err);
+        setSyncStatus('error');
+        if (notify) showToast('云端拉取失败，请检查网络后重试');
+      }
+    },
+    [applyServerWorkspace, showToast]
+  );
+
+  const pushAndMerge = useCallback(
+    async (payload: MergeSyncPayload, successToast?: string) => {
+      if (!passcode) return;
+      setSyncStatus('syncing');
+      try {
+        const merged = await mergeCloudWorkspace(passcode, payload);
+        applyServerWorkspace(merged, false);
+        if (successToast) showToast(successToast);
+      } catch (err) {
+        console.error(err);
+        setSyncStatus('error');
+        showToast('本次同步遇到网络波动，点击右上角即可重试合并');
+      }
+    },
+    [passcode, applyServerWorkspace, showToast]
+  );
+
+  // Initial pull & automatic background multi-device sync (focus + interval)
   useEffect(() => {
-    let unsubData: (() => void) | null = null;
-    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
-      unsubData?.();
-      unsubData = null;
-      setUser(currentUser);
-      if (!currentUser) return;
+    if (!passcode) return;
+    void pullCloudState(passcode, !hydratedRef.current);
 
-      setAuthFallbackUrl(null);
-      setAuthHint(null);
-      unsubData = subscribeUserLearningData(currentUser.uid, {
-        onProfile: (profile) => {
-          if (profile) {
-            setGradeId(profile.currentGradeId);
-            setSubjectId(profile.currentSubjectId);
-            setTotalXp(profile.totalXp);
-            setStreakDays(profile.streakDays);
-          }
-        },
-        onProgress: (map) => setProgressMap(map),
-        onMistakes: (cards) => setMistakes(cards),
-        onLogs: (list) => setLogs(list),
-        onError: () => {
-          showToast('云端数据读取受限，请稍候重试');
-        }
-      });
-    });
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void pullCloudState(passcode, false);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void pullCloudState(passcode, false);
+      }
+    }, 20000);
 
     return () => {
-      unsubData?.();
-      unsubAuth();
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(timer);
     };
-  }, []);
+  }, [passcode, pullCloudState]);
+
+  const handleUnlocked = (verifiedCode: string) => {
+    try {
+      window.sessionStorage.setItem(SESSION_KEY, verifiedCode);
+    } catch {
+      // sessionStorage unavailable
+    }
+    setPasscode(verifiedCode);
+  };
 
   const currentGrade = useMemo(() => getGradeInfo(gradeId), [gradeId]);
   const currentTextbook = useMemo(
@@ -137,9 +207,7 @@ export const App: React.FC = () => {
 
   const visibleNodes = useMemo(() => {
     if (tierFilter === 'all') return subjectNodes;
-    return subjectNodes.filter(
-      (n) => (n.tier || 'sync') === tierFilter
-    );
+    return subjectNodes.filter((n) => (n.tier || 'sync') === tierFilter);
   }, [subjectNodes, tierFilter]);
 
   const advancedCountInSubject = useMemo(
@@ -155,33 +223,25 @@ export const App: React.FC = () => {
       ? subjectId
       : nextGrade.subjects[0];
     setSubjectId(nextSubject);
-    if (auth.currentUser) {
-      void saveStudentProfile({
+    void pushAndMerge({
+      preferenceUpdate: {
         currentGradeId: nextGradeId,
         currentSubjectId: nextSubject,
-        totalXp,
-        streakDays,
-        completedNodesCount: Object.values(progressMap).filter(
-          (p) => p.status === 'green'
-        ).length
-      });
-    }
+        updatedAt: new Date().toISOString()
+      }
+    });
   };
 
   const handleSubjectChange = (nextSubject: SubjectId) => {
     setSubjectId(nextSubject);
     setTierFilter('all');
-    if (auth.currentUser) {
-      void saveStudentProfile({
+    void pushAndMerge({
+      preferenceUpdate: {
         currentGradeId: gradeId,
         currentSubjectId: nextSubject,
-        totalXp,
-        streakDays,
-        completedNodesCount: Object.values(progressMap).filter(
-          (p) => p.status === 'green'
-        ).length
-      });
-    }
+        updatedAt: new Date().toISOString()
+      }
+    });
   };
 
   const handleJumpFromTopSchool = (targetSubject: SubjectId) => {
@@ -191,67 +251,32 @@ export const App: React.FC = () => {
     setSubjectId(targetSubject);
     setTierFilter('all');
     setActiveTab('map');
-    showToast(`已切换至「${getGradeInfo(targetGrade).shortName} · ${SUBJECTS[targetSubject].name}」`);
+    void pushAndMerge({
+      preferenceUpdate: {
+        currentGradeId: targetGrade,
+        currentSubjectId: targetSubject,
+        updatedAt: new Date().toISOString()
+      }
+    });
+    showToast(
+      `已切换至「${getGradeInfo(targetGrade).shortName} · ${SUBJECTS[targetSubject].name}」`
+    );
   };
 
-  const handleCloudSignIn = async () => {
-    const res = await signInWithGoogle();
-    if (res.user) {
-      showToast('已登录 Google 账号，手机、平板与电脑进度将自动云端同步！');
-      const masteredCount = Object.values(progressMap).filter(
-        (p) => p.status === 'green'
-      ).length;
-      await saveStudentProfile({
-        currentGradeId: gradeId,
-        currentSubjectId: subjectId,
-        totalXp,
-        streakDays,
-        completedNodesCount: masteredCount
-      });
-      for (const prog of Object.values(progressMap)) {
-        await saveKnowledgeProgress({
-          nodeId: prog.nodeId,
-          gradeId: prog.gradeId,
-          subjectId: prog.subjectId,
-          status: prog.status,
-          currentStep: prog.currentStep,
-          stars: prog.stars,
-          diagnosticScore: prog.diagnosticScore,
-          firstQuizScore: prog.firstQuizScore,
-          retestScore: prog.retestScore,
-          attempts: prog.attempts
-        });
-      }
-      for (const card of mistakes) {
-        await saveMistakeCard({
-          nodeId: card.nodeId,
-          gradeId: card.gradeId,
-          subjectId: card.subjectId,
-          nodeTitle: card.nodeTitle,
-          questionId: card.questionId,
-          prompt: card.prompt,
-          wrongAnswer: card.wrongAnswer,
-          correctAnswer: card.correctAnswer,
-          errorTag: card.errorTag,
-          explanation: card.explanation,
-          resolved: card.resolved
-        });
-      }
-    } else if (res.fallbackUrl) {
-      setAuthFallbackUrl(res.fallbackUrl);
-      setAuthHint(res.errorMessage || '请在新浏览器窗口打开以完成登录');
-    } else if (res.errorMessage) {
-      setAuthHint(res.errorMessage);
-    }
-  };
-
-  const handleSignOut = async () => {
-    await signOutAccount();
-    setProgressMap({});
-    setMistakes([]);
-    setLogs([]);
-    setTotalXp(0);
-    showToast('已退出云端账号');
+  const handleToggleSchoolStudied = (schoolId: string) => {
+    const nextVal = !studiedSchoolIds[schoolId];
+    setStudiedSchoolIds((prev) => ({ ...prev, [schoolId]: nextVal }));
+    void pushAndMerge(
+      {
+        studiedSchoolsUpdates: {
+          [schoolId]: {
+            studied: nextVal,
+            updatedAt: new Date().toISOString()
+          }
+        }
+      },
+      nextVal ? '已标记精读并同步到所有设备' : '已取消精读标记并同步'
+    );
   };
 
   const handleStageEvent = (
@@ -261,8 +286,10 @@ export const App: React.FC = () => {
   ) => {
     if (!activeNode) return;
     const now = new Date().toISOString();
-    const newLog: StudyLogDoc = {
-      ownerId: auth.currentUser?.uid || '',
+    const logId = createSyncEventId(`${activeNode.id}_${stage}`);
+    const newLog: StudyLogDoc & { id: string } = {
+      id: logId,
+      ownerId: 'li-jiaying',
       gradeId: activeNode.gradeId,
       subjectId: activeNode.subjectId,
       nodeId: activeNode.id,
@@ -272,18 +299,24 @@ export const App: React.FC = () => {
       xpEarned: xp,
       createdAt: now
     };
-    setLogs((prev) => [newLog, ...prev].slice(0, 40));
-    if (auth.currentUser) {
-      void appendStudyLog({
-        gradeId: activeNode.gradeId,
-        subjectId: activeNode.subjectId,
-        nodeId: activeNode.id,
-        nodeTitle: activeNode.title,
-        stage,
-        score,
-        xpEarned: xp
-      });
-    }
+    setLogs((prev) => [newLog, ...prev].slice(0, 60));
+    setTotalXp((prev) => prev + xp);
+
+    void pushAndMerge({
+      newLogs: [
+        {
+          id: logId,
+          gradeId: activeNode.gradeId,
+          subjectId: activeNode.subjectId,
+          nodeId: activeNode.id,
+          nodeTitle: activeNode.title,
+          stage,
+          score,
+          xpEarned: xp,
+          createdAt: now
+        }
+      ]
+    });
   };
 
   const handleNodeComplete = async (payload: {
@@ -296,122 +329,101 @@ export const App: React.FC = () => {
     xpEarned: number;
     mistakes: Array<Omit<MistakeCardDoc, 'id' | 'ownerId' | 'updatedAt'>>;
   }) => {
+    const now = new Date().toISOString();
     const prev = progressMap[payload.node.id];
     const nextProgress: KnowledgeProgressDoc = {
-      ownerId: auth.currentUser?.uid || '',
+      ownerId: 'li-jiaying',
       nodeId: payload.node.id,
       gradeId: payload.node.gradeId,
       subjectId: payload.node.subjectId,
       status: prev?.status === 'green' ? 'green' : payload.status,
       currentStep: 6,
       stars: Math.max(prev?.stars || 0, payload.stars),
-      diagnosticScore: payload.diagnosticScore,
-      firstQuizScore: payload.firstQuizScore,
+      diagnosticScore: Math.max(prev?.diagnosticScore || 0, payload.diagnosticScore),
+      firstQuizScore: Math.max(prev?.firstQuizScore || 0, payload.firstQuizScore),
       retestScore: Math.max(prev?.retestScore || 0, payload.retestScore),
       attempts: (prev?.attempts || 0) + 1,
-      updatedAt: new Date().toISOString()
+      updatedAt: now
     };
 
-    const nextXp = totalXp + payload.xpEarned;
-    const nextMap = { ...progressMap, [payload.node.id]: nextProgress };
-    const completedCount = Object.values(nextMap).filter(
-      (p) => p.status === 'green'
-    ).length;
+    // Optimistic local update
+    setProgressMap((m) => ({ ...m, [payload.node.id]: nextProgress }));
+    setTotalXp((x) => x + payload.xpEarned);
 
-    setProgressMap(nextMap);
-    setTotalXp(nextXp);
+    const logId = createSyncEventId(`${payload.node.id}_complete`);
+    const mistakeUpdates = payload.mistakes.map((m) => ({
+      ...m,
+      updatedAt: now
+    }));
 
-    if (payload.mistakes.length > 0) {
-      const now = new Date().toISOString();
-      setMistakes((existing) => {
-        const merged = [...existing];
-        payload.mistakes.forEach((m) => {
-          const idx = merged.findIndex(
-            (e) => e.nodeId === m.nodeId && e.questionId === m.questionId
-          );
-          const item: MistakeCardDoc = {
-            ...m,
-            ownerId: auth.currentUser?.uid || '',
+    await pushAndMerge(
+      {
+        progressUpdates: {
+          [payload.node.id]: {
+            nodeId: nextProgress.nodeId,
+            gradeId: nextProgress.gradeId,
+            subjectId: nextProgress.subjectId,
+            status: nextProgress.status,
+            currentStep: 6,
+            stars: nextProgress.stars,
+            diagnosticScore: nextProgress.diagnosticScore,
+            firstQuizScore: nextProgress.firstQuizScore,
+            retestScore: nextProgress.retestScore,
+            attempts: nextProgress.attempts,
+            incrementAttempt: true,
             updatedAt: now
-          };
-          if (idx >= 0) merged[idx] = item;
-          else merged.unshift(item);
-        });
-        return merged;
-      });
-    }
-
-    if (auth.currentUser) {
-      await Promise.all([
-        saveKnowledgeProgress({
-          nodeId: nextProgress.nodeId,
-          gradeId: nextProgress.gradeId,
-          subjectId: nextProgress.subjectId,
-          status: nextProgress.status,
-          currentStep: nextProgress.currentStep,
-          stars: nextProgress.stars,
-          diagnosticScore: nextProgress.diagnosticScore,
-          firstQuizScore: nextProgress.firstQuizScore,
-          retestScore: nextProgress.retestScore,
-          attempts: nextProgress.attempts
-        }),
-        saveStudentProfile({
-          currentGradeId: gradeId,
-          currentSubjectId: subjectId,
-          totalXp: nextXp,
-          streakDays,
-          completedNodesCount: completedCount
-        }),
-        appendStudyLog({
-          gradeId: payload.node.gradeId,
-          subjectId: payload.node.subjectId,
-          nodeId: payload.node.id,
-          nodeTitle: payload.node.title,
-          stage: payload.status === 'green' ? 'mastered' : 'retest',
-          score: payload.retestScore,
-          xpEarned: payload.xpEarned
-        }),
-        ...payload.mistakes.map((m) => saveMistakeCard(m))
-      ]);
-      showToast('本关成绩与错题反馈已实时同步到云端！');
-    } else {
-      showToast('本关已完成！点击顶部“开启云端同步”即可跨设备永久保存成绩');
-    }
+          }
+        },
+        mistakeUpdates,
+        newLogs: [
+          {
+            id: logId,
+            gradeId: payload.node.gradeId,
+            subjectId: payload.node.subjectId,
+            nodeId: payload.node.id,
+            nodeTitle: payload.node.title,
+            stage: payload.status === 'green' ? 'mastered' : 'retest',
+            score: payload.retestScore,
+            xpEarned: payload.xpEarned,
+            createdAt: now
+          }
+        ]
+      },
+      '本关成绩与错题已自动合并同步到云端！'
+    );
   };
 
   const handleToggleMistakeResolved = async (card: MistakeCardDoc) => {
     const nextResolved = !card.resolved;
-    if (!auth.currentUser) {
-      const signInRes = await signInWithGoogle();
-      if (!signInRes.user) {
-        if (signInRes.fallbackUrl) {
-          setAuthFallbackUrl(signInRes.fallbackUrl);
-          setAuthHint(signInRes.errorMessage || '请在新浏览器窗口打开完成云端登录');
-        }
-        return;
-      }
-    }
+    const now = new Date().toISOString();
     setMistakes((prev) =>
       prev.map((m) =>
         m.nodeId === card.nodeId && m.questionId === card.questionId
-          ? { ...m, resolved: nextResolved }
+          ? { ...m, resolved: nextResolved, updatedAt: now }
           : m
       )
     );
-    await saveMistakeCard({
-      nodeId: card.nodeId,
-      gradeId: card.gradeId,
-      subjectId: card.subjectId,
-      nodeTitle: card.nodeTitle,
-      questionId: card.questionId,
-      prompt: card.prompt,
-      wrongAnswer: card.wrongAnswer,
-      correctAnswer: card.correctAnswer,
-      errorTag: card.errorTag,
-      explanation: card.explanation,
-      resolved: nextResolved
-    });
-    showToast(nextResolved ? '已标记为掌握并同步云端' : '已移回待巩固清单');
+    await pushAndMerge(
+      {
+        mistakeUpdates: [
+          {
+            nodeId: card.nodeId,
+            gradeId: card.gradeId,
+            subjectId: card.subjectId,
+            nodeTitle: card.nodeTitle,
+            questionId: card.questionId,
+            prompt: card.prompt,
+            wrongAnswer: card.wrongAnswer,
+            correctAnswer: card.correctAnswer,
+            errorTag: card.errorTag,
+            explanation: card.explanation,
+            resolved: nextResolved,
+            updatedAt: now
+          }
+        ]
+      },
+      nextResolved ? '已标记为掌握并自动同步至多端' : '已移回待巩固清单并同步'
+    );
   };
 
   const unresolvedMistakesCount = mistakes.filter((m) => !m.resolved).length;
@@ -419,8 +431,20 @@ export const App: React.FC = () => {
     (p) => p.status === 'green'
   ).length;
 
+  const formattedSyncTime = useMemo(() => {
+    if (!lastSyncedAt) return '';
+    try {
+      return new Date(lastSyncedAt).toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return '';
+    }
+  }, [lastSyncedAt]);
+
   if (!unlocked) {
-    return <PasscodeGate onUnlocked={() => setUnlocked(true)} />;
+    return <PasscodeGate onUnlocked={handleUnlocked} />;
   }
 
   if (activeNode) {
@@ -429,7 +453,10 @@ export const App: React.FC = () => {
         {toast && <div className="toast-pill">{toast}</div>}
         <LearningArena
           node={activeNode}
-          onExit={() => setActiveNode(null)}
+          onExit={() => {
+            setActiveNode(null);
+            void pullCloudState(passcode, false);
+          }}
           onStageEvent={handleStageEvent}
           onComplete={(payload) => void handleNodeComplete(payload)}
         />
@@ -502,50 +529,39 @@ export const App: React.FC = () => {
               <span>{totalXp} XP</span>
             </div>
 
-            {user ? (
-              <button
-                type="button"
-                className="sync-btn connected"
-                onClick={() => void handleSignOut()}
-                title={`已登录：${user.email || '云端账号'}，点击退出`}
-              >
-                <CheckCircle2 size={15} />
-                <span>已云端同步</span>
-                <LogOut size={13} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="sync-btn"
-                id="cloud-sync-btn"
-                onClick={() => void handleCloudSignIn()}
-              >
-                <Cloud size={15} />
-                <span>开启云端同步</span>
-              </button>
-            )}
+            <button
+              type="button"
+              id="cloud-sync-btn"
+              className={`sync-btn ${
+                syncStatus === 'error' ? 'sync-error' : 'connected'
+              }`}
+              onClick={() => void pullCloudState(passcode, false, true)}
+              title={`多端自动合并同步（版本 v${syncRevision}${
+                formattedSyncTime ? ` · ${formattedSyncTime}` : ''
+              }），点击立即刷新合并`}
+            >
+              {syncStatus === 'syncing' ? (
+                <>
+                  <RefreshCw size={14} className="spin-icon" />
+                  <span>同步合并中…</span>
+                </>
+              ) : syncStatus === 'error' ? (
+                <>
+                  <WifiOff size={14} />
+                  <span>重试云同步</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={14} />
+                  <span>多端已同步</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       </header>
 
       <main className="main-container">
-        {(authFallbackUrl || authHint) && (
-          <div className="sync-alert-bar" role="alert">
-            <span>{authHint}</span>
-            {authFallbackUrl && (
-              <a
-                href={authFallbackUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="sync-alert-link"
-              >
-                在新浏览器窗口打开登录
-                <ExternalLink size={14} />
-              </a>
-            )}
-          </div>
-        )}
-
         {activeTab === 'map' && (
           <>
             <section className="student-hero">
@@ -560,7 +576,7 @@ export const App: React.FC = () => {
                   你好，{STUDENT_INFO.name}！今天向哪一关发起冲锋？
                 </h2>
                 <p className="hero-sub">
-                  当前学习：<strong>{currentGrade.name} · {SUBJECTS[subjectId].name}</strong>（{currentTextbook.publisher}）— 课内全单元同步 + 奥数与各科拓展思维拔高！
+                  当前学习：<strong>{currentGrade.name} · {SUBJECTS[subjectId].name}</strong>（{currentTextbook.publisher}）— 手机、平板、电脑无需第三方账号，学习进度实时自动云端合并！
                 </p>
               </div>
 
@@ -690,7 +706,9 @@ export const App: React.FC = () => {
                     onClick={() => setTierFilter('advanced')}
                   >
                     <Zap size={13} />
-                    奥数与思维进阶（{advancedCountInSubject}）
+                    {gradeId === 'g5' && subjectId === 'english'
+                      ? `科华校本导学单与进阶（${advancedCountInSubject}）`
+                      : `奥数与思维进阶（${advancedCountInSubject}）`}
                   </button>
                 )}
               </div>
@@ -781,7 +799,11 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'schools' && (
-          <TopSchoolsHub onJumpToSubject={handleJumpFromTopSchool} />
+          <TopSchoolsHub
+            studiedSchoolIds={studiedSchoolIds}
+            onToggleStudied={handleToggleSchoolStudied}
+            onJumpToSubject={handleJumpFromTopSchool}
+          />
         )}
 
         {(activeTab === 'analytics' || activeTab === 'mistakes') && (

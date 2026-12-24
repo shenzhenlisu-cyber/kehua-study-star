@@ -16,6 +16,8 @@ import { SUBJECTS } from '../data/curriculumMeta';
 import type { SubjectId, TopSchoolResource } from '../types/learning';
 
 interface TopSchoolsHubProps {
+  studiedSchoolIds: Record<string, boolean>;
+  onToggleStudied: (schoolId: string) => void;
   onJumpToSubject: (subjectId: SubjectId) => void;
 }
 
@@ -30,6 +32,8 @@ const SPECIALTY_OPTIONS = [
 ] as const;
 
 export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
+  studiedSchoolIds,
+  onToggleStudied,
   onJumpToSubject
 }) => {
   const [region, setRegion] = useState<(typeof REGION_OPTIONS)[number]>('全部地区');
@@ -38,7 +42,6 @@ export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
   const [keyword, setKeyword] = useState('');
   const [expandedId, setExpandedId] = useState<string>('sz-nanwai-kehua');
   const [revealedInsightIds, setRevealedInsightIds] = useState<Record<string, boolean>>({});
-  const [studiedIds, setStudiedIds] = useState<Record<string, boolean>>({});
 
   const filteredSchools = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -56,10 +59,10 @@ export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
     });
   }, [region, specialty, keyword]);
 
-  const studiedCount = Object.values(studiedIds).filter(Boolean).length;
+  const studiedCount = Object.values(studiedSchoolIds).filter(Boolean).length;
 
-  const toggleStudied = (school: TopSchoolResource) => {
-    setStudiedIds((prev) => ({ ...prev, [school.id]: !prev[school.id] }));
+  const handleToggle = (school: TopSchoolResource) => {
+    onToggleStudied(school.id);
   };
 
   return (
@@ -76,7 +79,7 @@ export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
             博采全国 Top 30 顶尖名校精华，赋能科华少年拔尖成长
           </h2>
           <p className="hero-sub">
-            涵盖北京人大附小、中关村一小、史家小学、清华附小、上海明珠/上外附小、深圳南外科华/深圳实验/荔园、杭州学军、南京力学、成都泡桐树、武汉育才等 30 所顶尖名校的提分思维方法、核心母题拆解与每日高效习惯。
+            涵盖北京人大附小、中关村一小、史家小学、清华附小、上海明珠/上外附小、深圳南外科华/深圳实验/荔园、杭州学军、南京力学、成都泡桐树、武汉育才等 30 所顶尖名校的提分思维方法、核心母题拆解与每日高效习惯（精读打卡自动多端同步）。
           </p>
         </div>
 
@@ -91,7 +94,7 @@ export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
           </div>
           <div className="metric-box">
             <div className="metric-val">{studiedCount}</div>
-            <div className="metric-lbl">本次已精读</div>
+            <div className="metric-lbl">云端已精读</div>
           </div>
         </div>
       </div>
@@ -152,7 +155,7 @@ export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
       <div className="schools-grid">
         {filteredSchools.map((school) => {
           const isOpen = expandedId === school.id;
-          const isStudied = Boolean(studiedIds[school.id]);
+          const isStudied = Boolean(studiedSchoolIds[school.id]);
           const showInsight = Boolean(revealedInsightIds[school.id]);
           const subjInfo = SUBJECTS[school.recommendedSubject];
 
@@ -252,10 +255,10 @@ export const TopSchoolsHub: React.FC<TopSchoolsHubProps> = ({
                       type="button"
                       className="btn-secondary"
                       style={{ padding: '9px 15px', fontSize: 13.5 }}
-                      onClick={() => toggleStudied(school)}
+                      onClick={() => handleToggle(school)}
                     >
                       <CheckCircle2 size={15} />
-                      {isStudied ? '取消已读标记' : '标记已精读吸收'}
+                      {isStudied ? '取消已读标记' : '标记已精读（多端同步）'}
                     </button>
                     <button
                       type="button"

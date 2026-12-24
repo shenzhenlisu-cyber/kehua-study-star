@@ -3,7 +3,7 @@ import { Delete, GraduationCap, Lock, ShieldCheck } from 'lucide-react';
 import { STUDENT_INFO } from '../data/curriculumMeta';
 
 interface PasscodeGateProps {
-  onUnlocked: () => void;
+  onUnlocked: (passcode: string) => void;
 }
 
 export const PasscodeGate: React.FC<PasscodeGateProps> = ({ onUnlocked }) => {
@@ -33,7 +33,7 @@ export const PasscodeGate: React.FC<PasscodeGateProps> = ({ onUnlocked }) => {
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        onUnlocked();
+        onUnlocked(code);
       } else {
         triggerShake(data.message || '口令不正确，请重新输入');
       }
@@ -174,7 +174,7 @@ export const PasscodeGate: React.FC<PasscodeGateProps> = ({ onUnlocked }) => {
           onClick={() => void verifyCode(digits)}
         >
           {verifying ? (
-            <>正在验证口令…</>
+            <>正在验证口令并同步云端数据…</>
           ) : (
             <>
               <Lock size={16} />
@@ -188,7 +188,7 @@ export const PasscodeGate: React.FC<PasscodeGateProps> = ({ onUnlocked }) => {
             size={14}
             style={{ verticalAlign: '-2px', marginRight: 4 }}
           />
-          支持手机、平板与电脑键盘直接输入 4 位验证密码
+          无需第三方账号 · 手机、平板、电脑输密码即可自动云端合并进度
         </p>
       </section>
     </main>
