@@ -11,3 +11,14 @@ coverage/
 .android/
 .gradle/
 .gemini/
+.npm/
+.config/
+.local/
+.bashrc
+.bash_logout
+.profile
+.bun/
+.ssh/
+.gitconfig
+.firebase/
+upload/
