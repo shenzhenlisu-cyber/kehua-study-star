@@ -6,9 +6,13 @@ export type SubjectId =
   | 'chinese'
   | 'math'
   | 'english'
+  | 'morality'
+  | 'science'
   | 'physics'
   | 'chemistry'
   | 'biology';
+
+export type NodeTier = 'sync' | 'advanced';
 
 export type MasteryStatus = 'unstarted' | 'red' | 'yellow' | 'green';
 
@@ -60,7 +64,7 @@ export interface QuizQuestion {
 
 export interface MicroLessonCard {
   id: string;
-  badge: '核心概念' | '口诀与模型' | '典例精析' | '易错警示';
+  badge: '核心概念' | '口诀与模型' | '典例精析' | '易错警示' | '拓展思维';
   title: string;
   content: string;
   highlights: string[];
@@ -88,6 +92,8 @@ export interface KnowledgeNode {
   title: string;
   subtitle: string;
   textbookRef: string;
+  tier?: NodeTier;
+  tierLabel?: string;
   estimatedMinutes: number;
   xpReward: number;
   keyPoints: string[];
@@ -96,6 +102,26 @@ export interface KnowledgeNode {
   flashcards: FlashCard[];
   quizQuestions: QuizQuestion[];
   retestQuestions: QuizQuestion[];
+}
+
+export interface TopSchoolResource {
+  rank: number;
+  id: string;
+  schoolName: string;
+  city: string;
+  region: '北京' | '上海' | '广深' | '华东' | '中西部';
+  specialty: '数学奥数' | '大语文阅读' | '外语特色' | '科学科创' | '综合拔尖';
+  highlightBadge: string;
+  packTitle: string;
+  summary: string;
+  coreMethods: string[];
+  sampleChallenge: {
+    title: string;
+    question: string;
+    insight: string;
+  };
+  dailyHabit: string;
+  recommendedSubject: SubjectId;
 }
 
 export interface StudentProfileDoc {

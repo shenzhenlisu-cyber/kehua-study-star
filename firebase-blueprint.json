@@ -11,7 +11,7 @@
         "currentGradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
         "currentSubjectId": {
           "type": "string",
-          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+          "pattern": "^(chinese|math|english|morality|science|physics|chemistry|biology)$"
         },
         "totalXp": { "type": "number" },
         "streakDays": { "type": "number" },
@@ -40,7 +40,7 @@
         "gradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
         "subjectId": {
           "type": "string",
-          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+          "pattern": "^(chinese|math|english|morality|science|physics|chemistry|biology)$"
         },
         "status": {
           "type": "string",
@@ -79,7 +79,7 @@
         "gradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
         "subjectId": {
           "type": "string",
-          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+          "pattern": "^(chinese|math|english|morality|science|physics|chemistry|biology)$"
         },
         "nodeTitle": { "type": "string", "maxLength": 120 },
         "questionId": { "type": "string", "maxLength": 64 },
@@ -116,7 +116,7 @@
         "gradeId": { "type": "string", "pattern": "^g(5|6|7|8|9|10|11|12)$" },
         "subjectId": {
           "type": "string",
-          "pattern": "^(chinese|math|english|physics|chemistry|biology)$"
+          "pattern": "^(chinese|math|english|morality|science|physics|chemistry|biology)$"
         },
         "nodeId": { "type": "string", "maxLength": 80 },
         "nodeTitle": { "type": "string", "maxLength": 120 },

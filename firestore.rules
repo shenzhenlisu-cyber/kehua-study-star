@@ -4,31 +4,31 @@ rules_version = '2';
 // 1. Collection studentProfiles (ID: {profileId} == owner uid)
 //    fields: ownerId: string (required, immutable, <= 128), studentName: string (required, 1..60),
 //            schoolName: string (required, 1..100), currentGradeId: string (enum g5..g12),
-//            currentSubjectId: string (enum chinese|math|english|physics|chemistry|biology),
-//            totalXp: number (0..1000000), streakDays: number (0..3650),
-//            completedNodesCount: number (0..5000), updatedAt: string (19..40)
+//            currentSubjectId: string (enum chinese|math|english|morality|science|physics|chemistry|biology),
+//            totalXp: int (0..1000000), streakDays: int (0..3650),
+//            completedNodesCount: int (0..5000), updatedAt: string (ISO-8601, 19..40)
 // 2. Collection knowledgeProgress (ID: {uid}_{nodeId})
 //    fields: ownerId: string (required, immutable, <= 128), nodeId: string (required, immutable, 1..80),
 //            gradeId: string (enum g5..g12, immutable), subjectId: string (enum, immutable),
-//            status: string (enum unstarted|red|yellow|green), currentStep: number (1..6),
-//            stars: number (0..3), diagnosticScore: number (0..100), firstQuizScore: number (0..100),
-//            retestScore: number (0..100), attempts: number (0..1000), updatedAt: string (19..40)
+//            status: string (enum unstarted|red|yellow|green), currentStep: int (1..6),
+//            stars: int (0..3), diagnosticScore: int (0..100), firstQuizScore: int (0..100),
+//            retestScore: int (0..100), attempts: int (0..1000), updatedAt: string (ISO-8601, 19..40)
 // 3. Collection mistakeCards (ID: {uid}_{nodeId}_{questionId})
 //    fields: ownerId: string (required, immutable, <= 128), nodeId: string (required, immutable, 1..80),
 //            gradeId: string (enum, immutable), subjectId: string (enum, immutable),
 //            nodeTitle: string (1..120), questionId: string (required, immutable, 1..64),
 //            prompt: string (1..600), wrongAnswer: string (0..300), correctAnswer: string (1..300),
-//            errorTag: string (1..60), explanation: string (1..800), resolved: bool, updatedAt: string (19..40)
+//            errorTag: string (1..60), explanation: string (1..800), resolved: bool, updatedAt: string (ISO-8601, 19..40)
 // 4. Collection studyLogs (ID: auto-generated)
 //    fields: ownerId: string (required, immutable, <= 128), gradeId: string (enum), subjectId: string (enum),
 //            nodeId: string (1..80), nodeTitle: string (1..120),
 //            stage: string (enum diagnostic|quiz|correction|retest|mastered),
-//            score: number (0..100), xpEarned: number (0..500), createdAt: string (19..40)
+//            score: int (0..100), xpEarned: int (0..500), createdAt: string (ISO-8601, 19..40)
 //
 // Access Matrix:
 // - studentProfiles: get/create/update/delete: owner (profileId == request.auth.uid); list: owner (resource.data.ownerId == request.auth.uid)
-// - knowledgeProgress: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces deterministic doc ID)
-// - mistakeCards: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces deterministic doc ID)
+// - knowledgeProgress: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces schema then deterministic doc ID)
+// - mistakeCards: get/list/create/update/delete: owner (ownerId == request.auth.uid; create enforces schema then deterministic doc ID)
 // - studyLogs: get/list/create/delete: owner (ownerId == request.auth.uid); update: denied (append-only)
 // - All other paths: denied by default.
 
@@ -58,8 +58,8 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isValidNumberRange(val, minVal, maxVal) {
-      return val is number && val >= minVal && val <= maxVal;
+    function isValidIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
     }
 
     function isValidGradeId(val) {
@@ -67,7 +67,10 @@ service cloud.firestore {
     }
 
     function isValidSubjectId(val) {
-      return val in ['chinese', 'math', 'english', 'physics', 'chemistry', 'biology'];
+      return val in [
+        'chinese', 'math', 'english', 'morality',
+        'science', 'physics', 'chemistry', 'biology'
+      ];
     }
 
     function isValidStatus(val) {
@@ -79,7 +82,10 @@ service cloud.firestore {
     }
 
     function isValidIsoTimestamp(val) {
-      return val is string && val.size() >= 19 && val.size() <= 40;
+      return val is string
+        && val.size() >= 19
+        && val.size() <= 40
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}([.]\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$');
     }
 
     function isValidStudentProfile(data) {
@@ -96,9 +102,9 @@ service cloud.firestore {
         && isValidString(data.schoolName, 1, 100)
         && isValidGradeId(data.currentGradeId)
         && isValidSubjectId(data.currentSubjectId)
-        && isValidNumberRange(data.totalXp, 0, 1000000)
-        && isValidNumberRange(data.streakDays, 0, 3650)
-        && isValidNumberRange(data.completedNodesCount, 0, 5000)
+        && isValidIntRange(data.totalXp, 0, 1000000)
+        && isValidIntRange(data.streakDays, 0, 3650)
+        && isValidIntRange(data.completedNodesCount, 0, 5000)
         && isValidIsoTimestamp(data.updatedAt);
     }
 
@@ -116,12 +122,12 @@ service cloud.firestore {
         && isValidGradeId(data.gradeId)
         && isValidSubjectId(data.subjectId)
         && isValidStatus(data.status)
-        && isValidNumberRange(data.currentStep, 1, 6)
-        && isValidNumberRange(data.stars, 0, 3)
-        && isValidNumberRange(data.diagnosticScore, 0, 100)
-        && isValidNumberRange(data.firstQuizScore, 0, 100)
-        && isValidNumberRange(data.retestScore, 0, 100)
-        && isValidNumberRange(data.attempts, 0, 1000)
+        && isValidIntRange(data.currentStep, 1, 6)
+        && isValidIntRange(data.stars, 0, 3)
+        && isValidIntRange(data.diagnosticScore, 0, 100)
+        && isValidIntRange(data.firstQuizScore, 0, 100)
+        && isValidIntRange(data.retestScore, 0, 100)
+        && isValidIntRange(data.attempts, 0, 1000)
         && isValidIsoTimestamp(data.updatedAt);
     }
 
@@ -164,8 +170,8 @@ service cloud.firestore {
         && isValidString(data.nodeId, 1, 80)
         && isValidString(data.nodeTitle, 1, 120)
         && isValidStage(data.stage)
-        && isValidNumberRange(data.score, 0, 100)
-        && isValidNumberRange(data.xpEarned, 0, 500)
+        && isValidIntRange(data.score, 0, 100)
+        && isValidIntRange(data.xpEarned, 0, 500)
         && isValidIsoTimestamp(data.createdAt);
     }
 
@@ -173,8 +179,8 @@ service cloud.firestore {
       allow get: if isOwner(profileId);
       allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isOwner(profileId)
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidStudentProfile(request.resource.data);
+        && isValidStudentProfile(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
       allow update: if isOwner(profileId)
         && resource.data.ownerId == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId'])
@@ -186,9 +192,9 @@ service cloud.firestore {
     match /knowledgeProgress/{progressId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
+        && isValidKnowledgeProgress(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
-        && progressId == request.auth.uid + '_' + request.resource.data.nodeId
-        && isValidKnowledgeProgress(request.resource.data);
+        && progressId == request.auth.uid + '_' + request.resource.data.nodeId;
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'nodeId', 'gradeId', 'subjectId'])
@@ -199,9 +205,9 @@ service cloud.firestore {
     match /mistakeCards/{mistakeId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
+        && isValidMistakeCard(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
-        && mistakeId == request.auth.uid + '_' + request.resource.data.nodeId + '_' + request.resource.data.questionId
-        && isValidMistakeCard(request.resource.data);
+        && mistakeId == request.auth.uid + '_' + request.resource.data.nodeId + '_' + request.resource.data.questionId;
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'nodeId', 'gradeId', 'subjectId', 'questionId'])
@@ -212,8 +218,8 @@ service cloud.firestore {
     match /studyLogs/{logId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidStudyLog(request.resource.data);
+        && isValidStudyLog(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }

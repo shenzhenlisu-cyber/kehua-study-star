@@ -173,11 +173,13 @@ export async function saveKnowledgeProgress(
 ): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  const docId = `${user.uid}_${progress.nodeId}`.slice(0, 120);
+  const safeNodeId = progress.nodeId.slice(0, 80);
+  const docId = `${user.uid}_${safeNodeId}`;
   const payload: KnowledgeProgressDoc = {
     ...progress,
+    nodeId: safeNodeId,
     ownerId: user.uid,
-    currentStep: Math.max(1, Math.min(6, progress.currentStep)) as KnowledgeProgressDoc['currentStep'],
+    currentStep: Math.max(1, Math.min(6, Math.round(progress.currentStep))) as KnowledgeProgressDoc['currentStep'],
     stars: Math.max(0, Math.min(3, Math.round(progress.stars))),
     diagnosticScore: Math.max(0, Math.min(100, Math.round(progress.diagnosticScore))),
     firstQuizScore: Math.max(0, Math.min(100, Math.round(progress.firstQuizScore))),
@@ -198,14 +200,16 @@ export async function saveMistakeCard(
 ): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  const docId = `${user.uid}_${card.nodeId}_${card.questionId}`.slice(0, 120);
+  const safeNodeId = card.nodeId.slice(0, 80);
+  const safeQuestionId = card.questionId.slice(0, 64);
+  const docId = `${user.uid}_${safeNodeId}_${safeQuestionId}`;
   const payload: Omit<MistakeCardDoc, 'id'> = {
     ownerId: user.uid,
-    nodeId: card.nodeId.slice(0, 80),
+    nodeId: safeNodeId,
     gradeId: card.gradeId,
     subjectId: card.subjectId,
     nodeTitle: card.nodeTitle.slice(0, 120),
-    questionId: card.questionId.slice(0, 64),
+    questionId: safeQuestionId,
     prompt: card.prompt.slice(0, 600),
     wrongAnswer: card.wrongAnswer.slice(0, 300),
     correctAnswer: card.correctAnswer.slice(0, 300),

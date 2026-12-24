@@ -1436,3 +1436,248 @@ button:disabled {
   font-weight: 600;
   box-shadow: var(--shadow-lg);
 }
+
+/* ==================== Tier Filter & Advanced Badges ==================== */
+.tier-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1.5px solid transparent;
+  transition: all 0.16s ease;
+}
+
+.tier-pill.active {
+  background: var(--brand-primary);
+  color: #fff;
+}
+
+.tier-pill.adv {
+  background: var(--brand-amber-soft);
+  color: #9f4610;
+}
+
+.tier-pill.adv.active {
+  background: var(--brand-amber);
+  color: #fff;
+}
+
+.adv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-amber-soft);
+  color: #a64a12;
+}
+
+.node-card.tier-advanced {
+  background: linear-gradient(180deg, #ffffff 0%, #fffbf5 100%);
+}
+
+/* ==================== Top 30 Primary Schools Library ==================== */
+.school-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-canvas);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+
+.school-search-bar:focus-within {
+  border-color: var(--brand-primary);
+  background: var(--bg-surface);
+}
+
+.school-search-bar input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14.5px;
+  color: var(--ink-primary);
+}
+
+.schools-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.school-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.school-card.featured-home {
+  border-color: var(--brand-jade);
+  background: linear-gradient(180deg, #ffffff 0%, #f4fbf8 100%);
+}
+
+.school-card.expanded {
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
+}
+
+.school-card-head {
+  padding: 16px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  cursor: pointer;
+}
+
+.school-rank-badge {
+  min-width: 64px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+}
+
+.school-card.featured-home .school-rank-badge {
+  background: var(--brand-jade);
+}
+
+.school-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.school-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.school-title-row h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.school-meta-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.school-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.school-pack-title {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.school-expand-icon {
+  color: var(--ink-muted);
+  padding-top: 6px;
+  flex-shrink: 0;
+}
+
+.school-card-body {
+  padding: 0 20px 20px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.school-summary {
+  margin: 14px 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.school-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  margin-bottom: 10px;
+}
+
+.school-challenge-box {
+  background: var(--brand-gold-soft);
+  border: 1px solid #eed99c;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.school-challenge-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #7d5300;
+  margin-bottom: 6px;
+}
+
+.school-challenge-q {
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.school-challenge-insight {
+  font-size: 13.5px;
+  color: #135c47;
+  background: var(--brand-jade-soft);
+  padding: 10px 12px;
+  border-radius: 10px;
+  line-height: 1.6;
+}
+
+.school-habit-bar {
+  background: var(--bg-tint);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  color: var(--brand-primary);
+}
+
+.mobile-nav.mobile-nav-4 {
+  grid-template-columns: repeat(4, 1fr);
+}

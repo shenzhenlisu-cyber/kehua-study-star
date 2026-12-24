@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  Award,
   BarChart3,
   BookOpen,
   CheckCircle2,
@@ -13,7 +14,8 @@ import {
   Play,
   Sparkles,
   Star,
-  Trophy
+  Trophy,
+  Zap
 } from 'lucide-react';
 import { auth, signInWithGoogle, signOutAccount } from './firebase';
 import {
@@ -33,17 +35,20 @@ import {
 import { PasscodeGate } from './components/PasscodeGate';
 import { LearningArena } from './components/LearningArena';
 import { AnalyticsView } from './components/AnalyticsAndMistakes';
+import { TopSchoolsHub } from './components/TopSchoolsHub';
 import type {
   GradeId,
   KnowledgeNode,
   KnowledgeProgressDoc,
   MasteryStatus,
   MistakeCardDoc,
+  NodeTier,
   StudyLogDoc,
   SubjectId
 } from './types/learning';
 
-type ActiveTab = 'map' | 'analytics' | 'mistakes';
+type ActiveTab = 'map' | 'schools' | 'analytics' | 'mistakes';
+type TierFilter = 'all' | NodeTier;
 
 const STATUS_META: Record<
   MasteryStatus,
@@ -66,8 +71,8 @@ export const App: React.FC = () => {
   const [subjectId, setSubjectId] = useState<SubjectId>(
     STUDENT_INFO.defaultSubjectId
   );
+  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
 
-  // Live learning state (hydrated from Firestore when signed in)
   const [progressMap, setProgressMap] = useState<
     Record<string, KnowledgeProgressDoc>
   >({});
@@ -86,7 +91,6 @@ export const App: React.FC = () => {
     }, 3200);
   };
 
-  // Subscribe to Firebase Auth & owner-scoped Firestore collections
   useEffect(() => {
     let unsubData: (() => void) | null = null;
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
@@ -126,13 +130,26 @@ export const App: React.FC = () => {
     () => getTextbookMapping(gradeId, subjectId),
     [gradeId, subjectId]
   );
-  const visibleNodes = useMemo(
+  const subjectNodes = useMemo(
     () => getNodesByGradeAndSubject(gradeId, subjectId),
     [gradeId, subjectId]
   );
 
+  const visibleNodes = useMemo(() => {
+    if (tierFilter === 'all') return subjectNodes;
+    return subjectNodes.filter(
+      (n) => (n.tier || 'sync') === tierFilter
+    );
+  }, [subjectNodes, tierFilter]);
+
+  const advancedCountInSubject = useMemo(
+    () => subjectNodes.filter((n) => n.tier === 'advanced').length,
+    [subjectNodes]
+  );
+
   const handleGradeChange = (nextGradeId: GradeId) => {
     setGradeId(nextGradeId);
+    setTierFilter('all');
     const nextGrade = getGradeInfo(nextGradeId);
     const nextSubject = nextGrade.subjects.includes(subjectId)
       ? subjectId
@@ -153,6 +170,7 @@ export const App: React.FC = () => {
 
   const handleSubjectChange = (nextSubject: SubjectId) => {
     setSubjectId(nextSubject);
+    setTierFilter('all');
     if (auth.currentUser) {
       void saveStudentProfile({
         currentGradeId: gradeId,
@@ -164,6 +182,16 @@ export const App: React.FC = () => {
         ).length
       });
     }
+  };
+
+  const handleJumpFromTopSchool = (targetSubject: SubjectId) => {
+    const targetGrade: GradeId =
+      currentGrade.stage === 'primary' ? gradeId : 'g5';
+    setGradeId(targetGrade);
+    setSubjectId(targetSubject);
+    setTierFilter('all');
+    setActiveTab('map');
+    showToast(`已切换至「${getGradeInfo(targetGrade).shortName} · ${SUBJECTS[targetSubject].name}」`);
   };
 
   const handleCloudSignIn = async () => {
@@ -180,7 +208,6 @@ export const App: React.FC = () => {
         streakDays,
         completedNodesCount: masteredCount
       });
-      // Sync any in-session progress completed right before sign-in
       for (const prog of Object.values(progressMap)) {
         await saveKnowledgeProgress({
           nodeId: prog.nodeId,
@@ -275,8 +302,7 @@ export const App: React.FC = () => {
       nodeId: payload.node.id,
       gradeId: payload.node.gradeId,
       subjectId: payload.node.subjectId,
-      status:
-        prev?.status === 'green' ? 'green' : payload.status,
+      status: prev?.status === 'green' ? 'green' : payload.status,
       currentStep: 6,
       stars: Math.max(prev?.stars || 0, payload.stars),
       diagnosticScore: payload.diagnosticScore,
@@ -437,24 +463,33 @@ export const App: React.FC = () => {
               className={`nav-pill ${activeTab === 'map' ? 'active' : ''}`}
               onClick={() => setActiveTab('map')}
             >
-              <Compass size={16} />
+              <Compass size={15} />
               知识图谱闯关
+            </button>
+            <button
+              type="button"
+              id="nav-top-schools-btn"
+              className={`nav-pill ${activeTab === 'schools' ? 'active' : ''}`}
+              onClick={() => setActiveTab('schools')}
+            >
+              <Award size={15} />
+              全国名校Top30
             </button>
             <button
               type="button"
               className={`nav-pill ${activeTab === 'analytics' ? 'active' : ''}`}
               onClick={() => setActiveTab('analytics')}
             >
-              <BarChart3 size={16} />
-              学情反馈报告
+              <BarChart3 size={15} />
+              学情报告
             </button>
             <button
               type="button"
               className={`nav-pill ${activeTab === 'mistakes' ? 'active' : ''}`}
               onClick={() => setActiveTab('mistakes')}
             >
-              <BookOpen size={16} />
-              智能错题本
+              <BookOpen size={15} />
+              错题本
               {unresolvedMistakesCount > 0 && (
                 <span className="nav-badge">{unresolvedMistakesCount}</span>
               )}
@@ -511,9 +546,8 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'map' ? (
+        {activeTab === 'map' && (
           <>
-            {/* Personalized Hero */}
             <section className="student-hero">
               <div>
                 <div className="hero-eyebrow">
@@ -526,7 +560,7 @@ export const App: React.FC = () => {
                   你好，{STUDENT_INFO.name}！今天向哪一关发起冲锋？
                 </h2>
                 <p className="hero-sub">
-                  当前学习：<strong>{currentGrade.name} · {SUBJECTS[subjectId].name}</strong>（{currentTextbook.publisher}）— 摸底 → 教学 → 复习 → 测验 → 纠正 → 再次测验，逐个知识点闭环过关！
+                  当前学习：<strong>{currentGrade.name} · {SUBJECTS[subjectId].name}</strong>（{currentTextbook.publisher}）— 课内全单元同步 + 奥数与各科拓展思维拔高！
                 </p>
               </div>
 
@@ -536,19 +570,16 @@ export const App: React.FC = () => {
                   <div className="metric-lbl">绿灯已通关</div>
                 </div>
                 <div className="metric-box">
-                  <div className="metric-val">
-                    {ALL_KNOWLEDGE_NODES.length}
-                  </div>
-                  <div className="metric-lbl">五年级-高三关卡</div>
+                  <div className="metric-val">{ALL_KNOWLEDGE_NODES.length}</div>
+                  <div className="metric-lbl">全学段关卡</div>
                 </div>
                 <div className="metric-box">
-                  <div className="metric-val">{unresolvedMistakesCount}</div>
-                  <div className="metric-lbl">待消错题</div>
+                  <div className="metric-val">30</div>
+                  <div className="metric-lbl">名校资料集</div>
                 </div>
               </div>
             </section>
 
-            {/* Grade & Subject Selector */}
             <section className="selector-panel" aria-label="年级与科目切换">
               <div className="selector-row">
                 <div className="selector-header">
@@ -585,7 +616,11 @@ export const App: React.FC = () => {
                 <div className="selector-header">
                   <span className="selector-label">
                     <Sparkles size={15} />
-                    选择学习科目（{currentGrade.stage === 'primary' ? '小学语数外' : '初高中语数外物化生'}）
+                    选择学习科目（
+                    {currentGrade.stage === 'primary'
+                      ? '小学语数外 · 道德与法治 · 科学'
+                      : '初高中语数外 · 物化生'}
+                    ）
                   </span>
                   <span className="edition-pill">
                     同步教材：{currentTextbook.publisher} · {currentTextbook.schoolAlignment}
@@ -623,30 +658,41 @@ export const App: React.FC = () => {
               </div>
             </section>
 
-            {/* 6-Step Method Strip */}
             <div className="map-header">
               <div>
                 <h2>
                   {currentGrade.name} · {SUBJECTS[subjectId].name} AI 知识图谱闯关
                 </h2>
                 <p>
-                  {currentTextbook.editionNote} · 每关完整覆盖“
+                  {currentTextbook.editionNote} · 每关覆盖“
                   {LOOP_STEPS.map((s) => s.name).join(' → ')}”六步闭环
                 </p>
               </div>
-              <div className="legend-row">
-                <span className="legend-item">
-                  <span className="status-dot green" /> 绿灯精通
-                </span>
-                <span className="legend-item">
-                  <span className="status-dot yellow" /> 黄灯待固
-                </span>
-                <span className="legend-item">
-                  <span className="status-dot red" /> 红灯攻克
-                </span>
-                <span className="legend-item">
-                  <span className="status-dot unstarted" /> 待探索
-                </span>
+              <div className="tier-filter-bar">
+                <button
+                  type="button"
+                  className={`tier-pill ${tierFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setTierFilter('all')}
+                >
+                  全部关卡（{subjectNodes.length}）
+                </button>
+                <button
+                  type="button"
+                  className={`tier-pill ${tierFilter === 'sync' ? 'active' : ''}`}
+                  onClick={() => setTierFilter('sync')}
+                >
+                  课内同步
+                </button>
+                {advancedCountInSubject > 0 && (
+                  <button
+                    type="button"
+                    className={`tier-pill adv ${tierFilter === 'advanced' ? 'active' : ''}`}
+                    onClick={() => setTierFilter('advanced')}
+                  >
+                    <Zap size={13} />
+                    奥数与思维进阶（{advancedCountInSubject}）
+                  </button>
+                )}
               </div>
             </div>
 
@@ -656,15 +702,24 @@ export const App: React.FC = () => {
                 const status: MasteryStatus = prog?.status || 'unstarted';
                 const meta = STATUS_META[status];
                 const stars = prog?.stars || 0;
+                const isAdv = node.tier === 'advanced';
 
                 return (
                   <article
                     key={node.id}
-                    className={`node-card status-${status}`}
+                    className={`node-card status-${status} ${isAdv ? 'tier-advanced' : ''}`}
                   >
                     <div>
                       <div className="node-top">
-                        <span className="unit-tag">{node.unitTitle}</span>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span className="unit-tag">{node.unitTitle}</span>
+                          {isAdv && (
+                            <span className="adv-badge">
+                              <Zap size={11} />
+                              {node.tierLabel || '进阶拔高'}
+                            </span>
+                          )}
+                        </div>
                         <span className={`status-badge ${meta.badgeClass}`}>
                           <span className={`status-dot ${meta.dotClass}`} />
                           {meta.label}
@@ -723,7 +778,13 @@ export const App: React.FC = () => {
               })}
             </div>
           </>
-        ) : (
+        )}
+
+        {activeTab === 'schools' && (
+          <TopSchoolsHub onJumpToSubject={handleJumpFromTopSchool} />
+        )}
+
+        {(activeTab === 'analytics' || activeTab === 'mistakes') && (
           <AnalyticsView
             mode={activeTab}
             progressMap={progressMap}
@@ -739,34 +800,37 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="mobile-nav" aria-label="移动端底部导航">
+      <nav className="mobile-nav mobile-nav-4" aria-label="移动端底部导航">
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'map' ? 'active' : ''}`}
           onClick={() => setActiveTab('map')}
         >
-          <Compass size={20} />
+          <Compass size={19} />
           <span>知识闯关</span>
         </button>
         <button
           type="button"
-          className={`mobile-nav-btn ${
-            activeTab === 'analytics' ? 'active' : ''
-          }`}
+          className={`mobile-nav-btn ${activeTab === 'schools' ? 'active' : ''}`}
+          onClick={() => setActiveTab('schools')}
+        >
+          <Award size={19} />
+          <span>名校Top30</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === 'analytics' ? 'active' : ''}`}
           onClick={() => setActiveTab('analytics')}
         >
-          <BarChart3 size={20} />
+          <BarChart3 size={19} />
           <span>学情报告</span>
         </button>
         <button
           type="button"
-          className={`mobile-nav-btn ${
-            activeTab === 'mistakes' ? 'active' : ''
-          }`}
+          className={`mobile-nav-btn ${activeTab === 'mistakes' ? 'active' : ''}`}
           onClick={() => setActiveTab('mistakes')}
         >
-          <BookOpen size={20} />
+          <BookOpen size={19} />
           <span>
             错题本{unresolvedMistakesCount > 0 ? `(${unresolvedMistakesCount})` : ''}
           </span>

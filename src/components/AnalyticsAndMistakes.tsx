@@ -69,6 +69,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       'chinese',
       'math',
       'english',
+      'morality',
+      'science',
       'physics',
       'chemistry',
       'biology'
@@ -242,7 +244,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div>
           <h2>AI 学情诊断与成长反馈中心</h2>
           <p>
-            融合讯飞精准学知识图谱热力反馈，家长与孩子随时掌握全学段通关进度与薄弱错因。
+            融合讯飞精准学知识图谱热力反馈，家长与孩子随时掌握全学段通关进度、奥数进阶与薄弱错因。
           </p>
         </div>
       </div>
@@ -280,7 +282,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       <div className="panel-card">
         <h3 className="panel-title">
           <BarChart3 size={18} color="var(--brand-primary)" />
-          各学科全学段（五年级至高三）掌握率
+          全学段八大学科掌握率（含小学道德与法治、科学及奥数/竞赛进阶）
         </h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {subjectStats.map((item) => (
@@ -410,7 +412,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </h3>
         <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-secondary)' }}>
           本系统已为李嘉英同学完整配置从<strong>五年级到高三</strong>全 8
-          个年级的教材知识体系：小学（五、六年级）同步南外集团科华学校<strong>部编语文、北师大数学、沪教牛津深圳版英语</strong>；初中（初一至初三）同步南外集团<strong>语数外 + 人教版物理化学生物</strong>；高中（高一至高三）全面对接深圳中学<strong>统编语文、人教A版数学、外研版新标准英语及人教版物化生</strong>，每关均支持“摸底—教学—复习—测验—纠正—再测验”全自主沉浸式通关。
+          个年级的教材知识体系与名校思维拔高专题：小学（五、六年级）同步南外集团科华学校<strong>语文、数学（含奥数思维）、英语、道德与法治、科学（含 STEM 探究）</strong>五大主科并汇集<strong>全国前 30 名著名小学精华资料</strong>；初中（初一至初三）同步南外集团<strong>语数外物化生</strong>及中考压轴进阶；高中（高一至高三）全面对接深圳中学<strong>语数外物化生</strong>及强基压轴专题。
         </p>
       </div>
     </section>

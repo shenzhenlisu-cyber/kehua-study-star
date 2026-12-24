@@ -1,13 +1,17 @@
 import type { GradeId, KnowledgeNode, SubjectId, TextbookMapping } from '../types/learning';
 import { GRADES, TEXTBOOK_MATRIX } from './curriculumMeta';
 import { PRIMARY_NODES } from './curriculumPrimary';
+import { PRIMARY_EXTENDED_NODES } from './curriculumPrimaryExtended';
 import { MIDDLE_NODES } from './curriculumMiddle';
 import { HIGH_NODES } from './curriculumHigh';
+import { ADVANCED_MIDDLE_HIGH_NODES } from './curriculumAdvancedMiddleHigh';
 
 export const ALL_KNOWLEDGE_NODES: KnowledgeNode[] = [
   ...PRIMARY_NODES,
+  ...PRIMARY_EXTENDED_NODES,
   ...MIDDLE_NODES,
-  ...HIGH_NODES
+  ...HIGH_NODES,
+  ...ADVANCED_MIDDLE_HIGH_NODES
 ];
 
 export function getNodesByGradeAndSubject(
