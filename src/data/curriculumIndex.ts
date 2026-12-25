@@ -3,6 +3,7 @@ import { GRADES, TEXTBOOK_MATRIX } from './curriculumMeta';
 import { PRIMARY_NODES } from './curriculumPrimary';
 import { PRIMARY_EXTENDED_NODES } from './curriculumPrimaryExtended';
 import { G5_ENGLISH_FULL_NODES } from './curriculumG5EnglishFull';
+import { G5_MORALITY_FULL_NODES } from './curriculumG5MoralityFull';
 import { MIDDLE_NODES } from './curriculumMiddle';
 import { HIGH_NODES } from './curriculumHigh';
 import { ADVANCED_MIDDLE_HIGH_NODES } from './curriculumAdvancedMiddleHigh';
@@ -16,12 +17,32 @@ const FILTERED_PRIMARY_NODES = PRIMARY_NODES.filter(
 
 const FILTERED_PRIMARY_EXTENDED_NODES = PRIMARY_EXTENDED_NODES.filter(
   (n) => !(n.gradeId === 'g5' && n.subjectId === 'english' && n.id !== 'g5-english-u5-adv')
-).map((n) => (n.id === 'g5-english-u5-adv' ? { ...n, unitNumber: 14 } : n));
+).map((n) => {
+  if (n.id === 'g5-english-u5-adv') return { ...n, unitNumber: 14 };
+  if (n.id === 'g5-morality-1') {
+    return {
+      ...n,
+      unitNumber: 11,
+      priority: 'normal' as const,
+      priorityLabel: '课本常规'
+    };
+  }
+  if (n.id === 'g5-morality-2') {
+    return {
+      ...n,
+      unitNumber: 12,
+      priority: 'normal' as const,
+      priorityLabel: '课本拓展'
+    };
+  }
+  return n;
+});
 
 export const ALL_KNOWLEDGE_NODES: KnowledgeNode[] = [
   ...FILTERED_PRIMARY_NODES,
   ...FILTERED_PRIMARY_EXTENDED_NODES,
   ...G5_ENGLISH_FULL_NODES,
+  ...G5_MORALITY_FULL_NODES,
   ...MIDDLE_NODES,
   ...HIGH_NODES,
   ...ADVANCED_MIDDLE_HIGH_NODES
@@ -33,7 +54,12 @@ export function getNodesByGradeAndSubject(
 ): KnowledgeNode[] {
   return ALL_KNOWLEDGE_NODES.filter(
     (node) => node.gradeId === gradeId && node.subjectId === subjectId
-  ).sort((a, b) => a.unitNumber - b.unitNumber);
+  ).sort((a, b) => {
+    const pa = a.priority === 'must-memorize' ? 0 : 1;
+    const pb = b.priority === 'must-memorize' ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    return a.unitNumber - b.unitNumber;
+  });
 }
 
 export function getNodesByGrade(gradeId: GradeId): KnowledgeNode[] {

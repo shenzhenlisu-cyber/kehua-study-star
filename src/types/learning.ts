@@ -94,6 +94,8 @@ export interface KnowledgeNode {
   textbookRef: string;
   tier?: NodeTier;
   tierLabel?: string;
+  priority?: 'must-memorize' | 'normal';
+  priorityLabel?: string;
   estimatedMinutes: number;
   xpReward: number;
   keyPoints: string[];

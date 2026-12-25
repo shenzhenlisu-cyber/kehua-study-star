@@ -186,7 +186,7 @@ export const TEXTBOOK_MATRIX: Record<StageId, Record<SubjectId, TextbookMapping>
     },
     morality: {
       publisher: '部编统编人教版',
-      editionNote: '义务教育教科书《道德与法治》（五/六年级上下册）',
+      editionNote: '同步部编《道德与法治》+《道法复习宝典》必背优先通关与《学生读本》',
       schoolAlignment: '南外集团科华学校同步教材'
     },
     science: {

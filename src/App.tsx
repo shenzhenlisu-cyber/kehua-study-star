@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
+  Flame,
   GraduationCap,
   Layers,
   Play,
@@ -45,7 +46,7 @@ import type {
 } from './types/learning';
 
 type ActiveTab = 'map' | 'schools' | 'analytics' | 'mistakes';
-type TierFilter = 'all' | NodeTier;
+type TierFilter = 'all' | NodeTier | 'must-memorize' | 'normal-priority';
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 const SESSION_KEY = 'kehua_study_passcode';
@@ -205,10 +206,24 @@ export const App: React.FC = () => {
     [gradeId, subjectId]
   );
 
+  const mustMemorizeNodes = useMemo(
+    () => subjectNodes.filter((n) => n.priority === 'must-memorize'),
+    [subjectNodes]
+  );
+
+  const normalPriorityNodes = useMemo(
+    () => subjectNodes.filter((n) => n.priority !== 'must-memorize'),
+    [subjectNodes]
+  );
+
+  const hasPrioritySplit = mustMemorizeNodes.length > 0;
+
   const visibleNodes = useMemo(() => {
     if (tierFilter === 'all') return subjectNodes;
+    if (tierFilter === 'must-memorize') return mustMemorizeNodes;
+    if (tierFilter === 'normal-priority') return normalPriorityNodes;
     return subjectNodes.filter((n) => (n.tier || 'sync') === tierFilter);
-  }, [subjectNodes, tierFilter]);
+  }, [subjectNodes, mustMemorizeNodes, normalPriorityNodes, tierFilter]);
 
   const advancedCountInSubject = useMemo(
     () => subjectNodes.filter((n) => n.tier === 'advanced').length,
@@ -692,45 +707,86 @@ export const App: React.FC = () => {
                 >
                   全部关卡（{subjectNodes.length}）
                 </button>
-                <button
-                  type="button"
-                  className={`tier-pill ${tierFilter === 'sync' ? 'active' : ''}`}
-                  onClick={() => setTierFilter('sync')}
-                >
-                  课内同步
-                </button>
-                {advancedCountInSubject > 0 && (
-                  <button
-                    type="button"
-                    className={`tier-pill adv ${tierFilter === 'advanced' ? 'active' : ''}`}
-                    onClick={() => setTierFilter('advanced')}
-                  >
-                    <Zap size={13} />
-                    {gradeId === 'g5' && subjectId === 'english'
-                      ? `科华校本导学单与进阶（${advancedCountInSubject}）`
-                      : `奥数与思维进阶（${advancedCountInSubject}）`}
-                  </button>
+                {hasPrioritySplit ? (
+                  <>
+                    <button
+                      type="button"
+                      className={`tier-pill must ${tierFilter === 'must-memorize' ? 'active' : ''}`}
+                      onClick={() => setTierFilter('must-memorize')}
+                    >
+                      <Flame size={13} />
+                      必背优先（{mustMemorizeNodes.length}）
+                    </button>
+                    <button
+                      type="button"
+                      className={`tier-pill ${tierFilter === 'normal-priority' ? 'active' : ''}`}
+                      onClick={() => setTierFilter('normal-priority')}
+                    >
+                      常规考点（{normalPriorityNodes.length}）
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={`tier-pill ${tierFilter === 'sync' ? 'active' : ''}`}
+                      onClick={() => setTierFilter('sync')}
+                    >
+                      课内同步
+                    </button>
+                    {advancedCountInSubject > 0 && (
+                      <button
+                        type="button"
+                        className={`tier-pill adv ${tierFilter === 'advanced' ? 'active' : ''}`}
+                        onClick={() => setTierFilter('advanced')}
+                      >
+                        <Zap size={13} />
+                        {gradeId === 'g5' && subjectId === 'english'
+                          ? `科华校本导学单与进阶（${advancedCountInSubject}）`
+                          : `奥数与思维进阶（${advancedCountInSubject}）`}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
 
-            <div className="nodes-grid">
-              {visibleNodes.map((node) => {
+            {(() => {
+              const renderNodeCard = (node: KnowledgeNode) => {
                 const prog = progressMap[node.id];
                 const status: MasteryStatus = prog?.status || 'unstarted';
                 const meta = STATUS_META[status];
                 const stars = prog?.stars || 0;
                 const isAdv = node.tier === 'advanced';
+                const isMust = node.priority === 'must-memorize';
+                const isNormalPriority = hasPrioritySplit && !isMust;
 
                 return (
                   <article
                     key={node.id}
-                    className={`node-card status-${status} ${isAdv ? 'tier-advanced' : ''}`}
+                    className={`node-card status-${status} ${isAdv ? 'tier-advanced' : ''} ${
+                      isMust
+                        ? 'priority-must-memorize'
+                        : isNormalPriority
+                          ? 'priority-normal'
+                          : ''
+                    }`}
                   >
                     <div>
                       <div className="node-top">
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                           <span className="unit-tag">{node.unitTitle}</span>
+                          {isMust && (
+                            <span className="priority-badge must-memorize">
+                              <Flame size={11} />
+                              {node.priorityLabel || '必背优先'}
+                            </span>
+                          )}
+                          {isNormalPriority && (
+                            <span className="priority-badge normal">
+                              {node.priorityLabel || '常规考点'}
+                            </span>
+                          )}
                           {isAdv && (
                             <span className="adv-badge">
                               <Zap size={11} />
@@ -787,14 +843,58 @@ export const App: React.FC = () => {
                         {status === 'green'
                           ? '巩固重刷'
                           : status === 'unstarted'
-                            ? '开始六步闯关'
+                            ? isMust
+                              ? '优先必背闯关'
+                              : '开始六步闯关'
                             : '继续攻克'}
                       </button>
                     </div>
                   </article>
                 );
-              })}
-            </div>
+              };
+
+              if (hasPrioritySplit && tierFilter === 'all') {
+                return (
+                  <>
+                    <div className="priority-section-banner must-memorize">
+                      <span className="priority-section-title">
+                        <Flame size={16} />
+                        必背优先通关区（共 {mustMemorizeNodes.length} 关）
+                      </span>
+                      <span className="priority-section-hint">
+                        来自《道法复习宝典》带“必背”标识知识点 · 建议优先全部冲至绿灯精通
+                      </span>
+                    </div>
+                    <div className="nodes-grid">
+                      {mustMemorizeNodes.map(renderNodeCard)}
+                    </div>
+
+                    {normalPriorityNodes.length > 0 && (
+                      <>
+                        <div className="priority-section-banner normal">
+                          <span className="priority-section-title">
+                            <BookOpen size={15} />
+                            常规知识点区（共 {normalPriorityNodes.length} 关）
+                          </span>
+                          <span className="priority-section-hint">
+                            未带“必背”标识的常规史实、读本与课本单元 · 正常显示，优先级较低
+                          </span>
+                        </div>
+                        <div className="nodes-grid">
+                          {normalPriorityNodes.map(renderNodeCard)}
+                        </div>
+                      </>
+                    )}
+                  </>
+                );
+              }
+
+              return (
+                <div className="nodes-grid">
+                  {visibleNodes.map(renderNodeCard)}
+                </div>
+              );
+            })()}
           </>
         )}
 
