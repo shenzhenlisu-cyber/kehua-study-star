@@ -343,8 +343,132 @@ function mergeWorkspaceState(existing, payload) {
     mistakesMap: boundedMistakesMap,
     logs: mergedLogs,
     studiedSchools: nextStudiedSchools,
+    legacyMigratedAt: base.legacyMigratedAt || null,
     revision: (base.revision || 0) + 1,
     serverUpdatedAt: now
+  };
+}
+
+const LEGACY_NODE_ID_ALIASES = {
+  'g5-english-1': 'g5-en-u1',
+  'g5-english-2': 'g5-en-u2',
+  'g5-english-m3': 'g5-en-guide-u6',
+  'g5-english-m4': 'g5-en-u6'
+};
+
+async function recoverLegacyFirestoreData() {
+  const [collections, profilesSnap, progressSnap, mistakesSnap, logsSnap] = await Promise.all([
+    firestoreDb.listCollections(),
+    firestoreDb.collection('studentProfiles').get(),
+    firestoreDb.collection('knowledgeProgress').get(),
+    firestoreDb.collection('mistakeCards').get(),
+    firestoreDb.collection('studyLogs').get()
+  ]);
+
+  const collectionsFound = collections.map((c) => c.id);
+  const progressUpdates = {};
+  let maxLegacyXp = 0;
+  let maxLegacyStreak = 1;
+  let latestPref = null;
+
+  profilesSnap.forEach((docSnap) => {
+    const d = docSnap.data() || {};
+    maxLegacyXp = Math.max(maxLegacyXp, clampInt(d.totalXp, 0, 1000000, 0));
+    maxLegacyStreak = Math.max(maxLegacyStreak, clampInt(d.streakDays, 1, 3650, 1));
+    const ts = cleanIso(d.updatedAt, '1970-01-01T00:00:00.000Z');
+    if (
+      VALID_GRADES.has(d.currentGradeId) &&
+      VALID_SUBJECTS.has(d.currentSubjectId) &&
+      (!latestPref || ts >= latestPref.updatedAt)
+    ) {
+      latestPref = {
+        currentGradeId: d.currentGradeId,
+        currentSubjectId: d.currentSubjectId,
+        updatedAt: ts
+      };
+    }
+  });
+
+  const restoredNodeIds = [];
+  progressSnap.forEach((docSnap) => {
+    const d = docSnap.data() || {};
+    const nodeId = cleanStr(d.nodeId, 80);
+    if (!nodeId || !VALID_GRADES.has(d.gradeId) || !VALID_SUBJECTS.has(d.subjectId)) {
+      return;
+    }
+    const normalized = {
+      nodeId,
+      gradeId: d.gradeId,
+      subjectId: d.subjectId,
+      status: d.status in STATUS_RANK ? d.status : 'unstarted',
+      currentStep: clampInt(d.currentStep, 1, 6, 1),
+      stars: clampInt(d.stars, 0, 3, 0),
+      diagnosticScore: clampInt(d.diagnosticScore, 0, 100, 0),
+      firstQuizScore: clampInt(d.firstQuizScore, 0, 100, 0),
+      retestScore: clampInt(d.retestScore, 0, 100, 0),
+      attempts: clampInt(d.attempts, 1, 1000, 1),
+      updatedAt: cleanIso(d.updatedAt, new Date().toISOString())
+    };
+    const prev = progressUpdates[nodeId];
+    if (
+      !prev ||
+      (STATUS_RANK[normalized.status] ?? 0) > (STATUS_RANK[prev.status] ?? 0) ||
+      normalized.stars > prev.stars
+    ) {
+      progressUpdates[nodeId] = normalized;
+    }
+    restoredNodeIds.push(nodeId);
+
+    const mappedId = LEGACY_NODE_ID_ALIASES[nodeId];
+    if (mappedId && !progressUpdates[mappedId]) {
+      progressUpdates[mappedId] = { ...normalized, nodeId: mappedId };
+    }
+  });
+
+  const mistakeUpdates = [];
+  mistakesSnap.forEach((docSnap) => {
+    const d = docSnap.data() || {};
+    if (d.nodeId && d.questionId) {
+      mistakeUpdates.push(d);
+    }
+  });
+
+  const newLogs = [];
+  logsSnap.forEach((docSnap) => {
+    const d = docSnap.data() || {};
+    if (d.nodeId) {
+      newLogs.push({ id: `legacy_${docSnap.id}`, ...d });
+    }
+  });
+
+  const docRef = firestoreDb.collection(WORKSPACE_COLLECTION).doc(LEARNER_DOC_ID);
+  const migratedAt = new Date().toISOString();
+  const merged = await firestoreDb.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    const existing = snap.exists ? snap.data() : createDefaultWorkspace();
+    const nextState = mergeWorkspaceState(existing, {
+      preferenceUpdate: latestPref || undefined,
+      progressUpdates,
+      mistakeUpdates,
+      newLogs
+    });
+    nextState.profile.totalXp = Math.max(nextState.profile.totalXp || 0, maxLegacyXp);
+    nextState.profile.streakDays = Math.max(nextState.profile.streakDays || 1, maxLegacyStreak);
+    nextState.legacyMigratedAt = migratedAt;
+    tx.set(docRef, nextState);
+    return nextState;
+  });
+
+  return {
+    collectionsFound,
+    legacyCounts: {
+      studentProfiles: profilesSnap.size,
+      knowledgeProgress: progressSnap.size,
+      mistakeCards: mistakesSnap.size,
+      studyLogs: logsSnap.size
+    },
+    restoredNodeIds: Array.from(new Set(restoredNodeIds)),
+    workspace: merged
   };
 }
 
@@ -386,10 +510,9 @@ app.get('/api/sync/state', requirePasscode, async (_req, res) => {
   try {
     const docRef = firestoreDb.collection(WORKSPACE_COLLECTION).doc(LEARNER_DOC_ID);
     const snap = await docRef.get();
-    if (!snap.exists) {
-      const initial = createDefaultWorkspace();
-      await docRef.set(initial);
-      return res.json(formatWorkspaceResponse(initial));
+    if (!snap.exists || !snap.data()?.legacyMigratedAt) {
+      const recovered = await recoverLegacyFirestoreData();
+      return res.json(formatWorkspaceResponse(recovered.workspace));
     }
     return res.json(formatWorkspaceResponse(snap.data()));
   } catch (err) {
@@ -397,6 +520,26 @@ app.get('/api/sync/state', requirePasscode, async (_req, res) => {
     return res.status(503).json({
       ok: false,
       message: '云端同步服务暂时不可用，请稍后重试'
+    });
+  }
+});
+
+app.post('/api/sync/recover-legacy', requirePasscode, async (_req, res) => {
+  try {
+    const result = await recoverLegacyFirestoreData();
+    return res.json({
+      ...formatWorkspaceResponse(result.workspace),
+      recovery: {
+        collectionsFound: result.collectionsFound,
+        legacyCounts: result.legacyCounts,
+        restoredNodeIds: result.restoredNodeIds
+      }
+    });
+  } catch (err) {
+    console.error('Legacy recovery failed:', err);
+    return res.status(503).json({
+      ok: false,
+      message: '历史记录检查与恢复失败，请稍后重试'
     });
   }
 });
