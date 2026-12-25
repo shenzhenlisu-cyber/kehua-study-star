@@ -171,7 +171,7 @@ export const TEXTBOOK_MATRIX: Record<StageId, Record<SubjectId, TextbookMapping>
   primary: {
     chinese: {
       publisher: '部编统编人教版',
-      editionNote: '义务教育教科书（五/六年级上下册全单元 + 读写进阶）',
+      editionNote: '同步科华学校《语文复习宝典（2026-2027 新教材）》全八单元 + 课内必背默写重点通关',
       schoolAlignment: '南外集团科华学校同步教材'
     },
     math: {

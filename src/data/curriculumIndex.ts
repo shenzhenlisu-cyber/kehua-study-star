@@ -4,6 +4,7 @@ import { PRIMARY_NODES } from './curriculumPrimary';
 import { PRIMARY_EXTENDED_NODES } from './curriculumPrimaryExtended';
 import { G5_ENGLISH_FULL_NODES } from './curriculumG5EnglishFull';
 import { G5_MORALITY_FULL_NODES } from './curriculumG5MoralityFull';
+import { G5_CHINESE_KHS_NODES } from './curriculumG5ChineseFull';
 import { MIDDLE_NODES } from './curriculumMiddle';
 import { HIGH_NODES } from './curriculumHigh';
 import { ADVANCED_MIDDLE_HIGH_NODES } from './curriculumAdvancedMiddleHigh';
@@ -11,14 +12,35 @@ import { ADVANCED_MIDDLE_HIGH_NODES } from './curriculumAdvancedMiddleHigh';
 // For Grade 5 English, replace earlier generic placeholders with the complete uploaded
 // Shenzhen textbook Unit 1-8 + Kehua Study Guide Unit 2-6 units, while keeping the
 // G5S/KET reading extension node as unit 14.
+// For Grade 5 Chinese, prioritize the school teacher's KHS 2026-2027 review booklet
+// (Units 1-9) at the top while keeping earlier Grade 5 Chinese nodes below as
+// supplementary / extension units with preserved IDs.
 const FILTERED_PRIMARY_NODES = PRIMARY_NODES.filter(
   (n) => !(n.gradeId === 'g5' && n.subjectId === 'english')
-);
+).map((n) => {
+  if (n.gradeId === 'g5' && n.subjectId === 'chinese') {
+    return {
+      ...n,
+      unitNumber: n.unitNumber + 10,
+      priority: 'normal' as const,
+      priorityLabel: '原同步补充'
+    };
+  }
+  return n;
+});
 
 const FILTERED_PRIMARY_EXTENDED_NODES = PRIMARY_EXTENDED_NODES.filter(
   (n) => !(n.gradeId === 'g5' && n.subjectId === 'english' && n.id !== 'g5-english-u5-adv')
 ).map((n) => {
   if (n.id === 'g5-english-u5-adv') return { ...n, unitNumber: 14 };
+  if (n.gradeId === 'g5' && n.subjectId === 'chinese') {
+    return {
+      ...n,
+      unitNumber: n.id === 'g5-chinese-u8-adv' ? 10 : n.unitNumber + 11,
+      priority: 'normal' as const,
+      priorityLabel: n.tier === 'advanced' ? '思辨进阶' : '原同步补充'
+    };
+  }
   if (n.id === 'g5-morality-1') {
     return {
       ...n,
@@ -41,6 +63,7 @@ const FILTERED_PRIMARY_EXTENDED_NODES = PRIMARY_EXTENDED_NODES.filter(
 export const ALL_KNOWLEDGE_NODES: KnowledgeNode[] = [
   ...FILTERED_PRIMARY_NODES,
   ...FILTERED_PRIMARY_EXTENDED_NODES,
+  ...G5_CHINESE_KHS_NODES,
   ...G5_ENGLISH_FULL_NODES,
   ...G5_MORALITY_FULL_NODES,
   ...MIDDLE_NODES,

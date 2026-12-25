@@ -715,14 +715,18 @@ export const App: React.FC = () => {
                       onClick={() => setTierFilter('must-memorize')}
                     >
                       <Flame size={13} />
-                      必背优先（{mustMemorizeNodes.length}）
+                      {subjectId === 'chinese'
+                        ? `老师复习重点（${mustMemorizeNodes.length}）`
+                        : `必背优先（${mustMemorizeNodes.length}）`}
                     </button>
                     <button
                       type="button"
                       className={`tier-pill ${tierFilter === 'normal-priority' ? 'active' : ''}`}
                       onClick={() => setTierFilter('normal-priority')}
                     >
-                      常规考点（{normalPriorityNodes.length}）
+                      {subjectId === 'chinese'
+                        ? `补充与进阶（${normalPriorityNodes.length}）`
+                        : `常规考点（${normalPriorityNodes.length}）`}
                     </button>
                   </>
                 ) : (
@@ -844,7 +848,9 @@ export const App: React.FC = () => {
                           ? '巩固重刷'
                           : status === 'unstarted'
                             ? isMust
-                              ? '优先必背闯关'
+                              ? subjectId === 'chinese'
+                                ? '重点优先闯关'
+                                : '优先必背闯关'
                               : '开始六步闯关'
                             : '继续攻克'}
                       </button>
@@ -854,15 +860,20 @@ export const App: React.FC = () => {
               };
 
               if (hasPrioritySplit && tierFilter === 'all') {
+                const isChineseFocus = subjectId === 'chinese';
                 return (
                   <>
                     <div className="priority-section-banner must-memorize">
                       <span className="priority-section-title">
                         <Flame size={16} />
-                        必背优先通关区（共 {mustMemorizeNodes.length} 关）
+                        {isChineseFocus
+                          ? `学校老师复习宝典重点通关区（共 ${mustMemorizeNodes.length} 关）`
+                          : `必背优先通关区（共 ${mustMemorizeNodes.length} 关）`}
                       </span>
                       <span className="priority-section-hint">
-                        来自《道法复习宝典》带“必背”标识知识点 · 建议优先全部冲至绿灯精通
+                        {isChineseFocus
+                          ? '紧扣科华学校老师下发《语文复习宝典（新教材）》全八单元 + 课内必背默写 · 置顶优先冲至绿灯精通'
+                          : '来自《道法复习宝典》带“必背”标识知识点 · 建议优先全部冲至绿灯精通'}
                       </span>
                     </div>
                     <div className="nodes-grid">
@@ -874,10 +885,14 @@ export const App: React.FC = () => {
                         <div className="priority-section-banner normal">
                           <span className="priority-section-title">
                             <BookOpen size={15} />
-                            常规知识点区（共 {normalPriorityNodes.length} 关）
+                            {isChineseFocus
+                              ? `补充与思维进阶区（共 ${normalPriorityNodes.length} 关）`
+                              : `常规知识点区（共 ${normalPriorityNodes.length} 关）`}
                           </span>
                           <span className="priority-section-hint">
-                            未带“必背”标识的常规史实、读本与课本单元 · 正常显示，优先级较低
+                            {isChineseFocus
+                              ? '原有课内补充与大语文思辨拓展 · 正常显示，优先级次于老师复习宝典重点'
+                              : '未带“必背”标识的常规史实、读本与课本单元 · 正常显示，优先级较低'}
                           </span>
                         </div>
                         <div className="nodes-grid">
