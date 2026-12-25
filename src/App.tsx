@@ -707,7 +707,35 @@ export const App: React.FC = () => {
                 >
                   全部关卡（{subjectNodes.length}）
                 </button>
-                {hasPrioritySplit ? (
+                {subjectId === 'chinese' ? (
+                  <>
+                    {hasPrioritySplit && (
+                      <button
+                        type="button"
+                        className={`tier-pill must ${tierFilter === 'must-memorize' ? 'active' : ''}`}
+                        onClick={() => setTierFilter('must-memorize')}
+                      >
+                        <Flame size={13} />
+                        老师复习重点（{mustMemorizeNodes.length}）
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={`tier-pill ${tierFilter === 'sync' ? 'active' : ''}`}
+                      onClick={() => setTierFilter('sync')}
+                    >
+                      普通（{subjectNodes.length - advancedCountInSubject} · 1× XP）
+                    </button>
+                    <button
+                      type="button"
+                      className={`tier-pill adv ${tierFilter === 'advanced' ? 'active' : ''}`}
+                      onClick={() => setTierFilter('advanced')}
+                    >
+                      <Zap size={13} />
+                      进阶（{advancedCountInSubject} · 2× XP）
+                    </button>
+                  </>
+                ) : hasPrioritySplit ? (
                   <>
                     <button
                       type="button"
@@ -715,18 +743,14 @@ export const App: React.FC = () => {
                       onClick={() => setTierFilter('must-memorize')}
                     >
                       <Flame size={13} />
-                      {subjectId === 'chinese'
-                        ? `老师复习重点（${mustMemorizeNodes.length}）`
-                        : `必背优先（${mustMemorizeNodes.length}）`}
+                      必背优先（{mustMemorizeNodes.length} · 1.5× XP）
                     </button>
                     <button
                       type="button"
                       className={`tier-pill ${tierFilter === 'normal-priority' ? 'active' : ''}`}
                       onClick={() => setTierFilter('normal-priority')}
                     >
-                      {subjectId === 'chinese'
-                        ? `补充与进阶（${normalPriorityNodes.length}）`
-                        : `常规考点（${normalPriorityNodes.length}）`}
+                      常规考点（{normalPriorityNodes.length} · 1× XP）
                     </button>
                   </>
                 ) : (
@@ -756,6 +780,14 @@ export const App: React.FC = () => {
             </div>
 
             {(() => {
+              const isChineseSubject = subjectId === 'chinese';
+              const chineseSyncNodes = isChineseSubject
+                ? subjectNodes.filter((n) => (n.tier || 'sync') !== 'advanced')
+                : [];
+              const chineseAdvNodes = isChineseSubject
+                ? subjectNodes.filter((n) => n.tier === 'advanced')
+                : [];
+
               const renderNodeCard = (node: KnowledgeNode) => {
                 const prog = progressMap[node.id];
                 const status: MasteryStatus = prog?.status || 'unstarted';
@@ -764,6 +796,7 @@ export const App: React.FC = () => {
                 const isAdv = node.tier === 'advanced';
                 const isMust = node.priority === 'must-memorize';
                 const isNormalPriority = hasPrioritySplit && !isMust;
+                const xpMult = node.xpMultiplier ?? 1;
 
                 return (
                   <article
@@ -786,15 +819,25 @@ export const App: React.FC = () => {
                               {node.priorityLabel || '必背优先'}
                             </span>
                           )}
-                          {isNormalPriority && (
+                          {isNormalPriority && !isChineseSubject && (
                             <span className="priority-badge normal">
                               {node.priorityLabel || '常规考点'}
                             </span>
                           )}
+                          {isChineseSubject && !isAdv && (
+                            <span className="tier-badge-normal">普通</span>
+                          )}
                           {isAdv && (
                             <span className="adv-badge">
                               <Zap size={11} />
-                              {node.tierLabel || '进阶拔高'}
+                              {isChineseSubject
+                                ? '进阶 · 2× XP'
+                                : node.tierLabel || '进阶拔高'}
+                            </span>
+                          )}
+                          {!isAdv && xpMult > 1 && (
+                            <span className="xp-weight-pill">
+                              {xpMult}× XP 加成
                             </span>
                           )}
                         </div>
@@ -832,6 +875,7 @@ export const App: React.FC = () => {
                         </div>
                         <span>
                           约 {node.estimatedMinutes} 分钟 · +{node.xpReward} XP
+                          {xpMult > 1 ? `（${xpMult}×权重）` : ''}
                         </span>
                       </div>
 
@@ -848,10 +892,12 @@ export const App: React.FC = () => {
                           ? '巩固重刷'
                           : status === 'unstarted'
                             ? isMust
-                              ? subjectId === 'chinese'
+                              ? isChineseSubject
                                 ? '重点优先闯关'
                                 : '优先必背闯关'
-                              : '开始六步闯关'
+                              : isAdv && isChineseSubject
+                                ? '冲刺双倍进阶'
+                                : '开始六步闯关'
                             : '继续攻克'}
                       </button>
                     </div>
@@ -860,20 +906,19 @@ export const App: React.FC = () => {
               };
 
               if (hasPrioritySplit && tierFilter === 'all') {
-                const isChineseFocus = subjectId === 'chinese';
                 return (
                   <>
                     <div className="priority-section-banner must-memorize">
                       <span className="priority-section-title">
                         <Flame size={16} />
-                        {isChineseFocus
+                        {isChineseSubject
                           ? `学校老师复习宝典重点通关区（共 ${mustMemorizeNodes.length} 关）`
-                          : `必背优先通关区（共 ${mustMemorizeNodes.length} 关）`}
+                          : `必背优先通关区（共 ${mustMemorizeNodes.length} 关 · 1.5× XP 权重）`}
                       </span>
                       <span className="priority-section-hint">
-                        {isChineseFocus
-                          ? '紧扣科华学校老师下发《语文复习宝典（新教材）》全八单元 + 课内必背默写 · 置顶优先冲至绿灯精通'
-                          : '来自《道法复习宝典》带“必背”标识知识点 · 建议优先全部冲至绿灯精通'}
+                        {isChineseSubject
+                          ? '已按普通（1× XP）与进阶（2× XP）分级 · 置顶优先冲至绿灯精通'
+                          : '《道法复习宝典》带“必背”标识知识点 · 通关与各阶段均享 1.5 倍 XP 加成'}
                       </span>
                     </div>
                     <div className="nodes-grid">
@@ -885,18 +930,54 @@ export const App: React.FC = () => {
                         <div className="priority-section-banner normal">
                           <span className="priority-section-title">
                             <BookOpen size={15} />
-                            {isChineseFocus
+                            {isChineseSubject
                               ? `补充与思维进阶区（共 ${normalPriorityNodes.length} 关）`
-                              : `常规知识点区（共 ${normalPriorityNodes.length} 关）`}
+                              : `常规知识点区（共 ${normalPriorityNodes.length} 关 · 1× XP）`}
                           </span>
                           <span className="priority-section-hint">
-                            {isChineseFocus
-                              ? '原有课内补充与大语文思辨拓展 · 正常显示，优先级次于老师复习宝典重点'
+                            {isChineseSubject
+                              ? '原有课内普通补充（1× XP）与大语文进阶（2× XP）· 排在复习宝典重点下方'
                               : '未带“必背”标识的常规史实、读本与课本单元 · 正常显示，优先级较低'}
                           </span>
                         </div>
                         <div className="nodes-grid">
                           {normalPriorityNodes.map(renderNodeCard)}
+                        </div>
+                      </>
+                    )}
+                  </>
+                );
+              }
+
+              if (isChineseSubject && !hasPrioritySplit && tierFilter === 'all') {
+                return (
+                  <>
+                    <div className="priority-section-banner normal" style={{ marginTop: 0 }}>
+                      <span className="priority-section-title">
+                        <BookOpen size={15} />
+                        语文普通关卡（共 {chineseSyncNodes.length} 关 · 1× 基准 XP）
+                      </span>
+                      <span className="priority-section-hint">
+                        同步校内课本核心课文与基础读写能力过关
+                      </span>
+                    </div>
+                    <div className="nodes-grid">
+                      {chineseSyncNodes.map(renderNodeCard)}
+                    </div>
+
+                    {chineseAdvNodes.length > 0 && (
+                      <>
+                        <div className="priority-section-banner must-memorize" style={{ marginTop: 26 }}>
+                          <span className="priority-section-title">
+                            <Zap size={16} />
+                            语文进阶关卡（共 {chineseAdvNodes.length} 关 · 2× 双倍 XP 权重）
+                          </span>
+                          <span className="priority-section-hint">
+                            深度思辨、整本书精读与压轴拔高 · 全程享受 2 倍 XP 经验加成
+                          </span>
+                        </div>
+                        <div className="nodes-grid">
+                          {chineseAdvNodes.map(renderNodeCard)}
                         </div>
                       </>
                     )}

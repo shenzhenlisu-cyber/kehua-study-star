@@ -96,6 +96,7 @@ export interface KnowledgeNode {
   tierLabel?: string;
   priority?: 'must-memorize' | 'normal';
   priorityLabel?: string;
+  xpMultiplier?: number;
   estimatedMinutes: number;
   xpReward: number;
   keyPoints: string[];

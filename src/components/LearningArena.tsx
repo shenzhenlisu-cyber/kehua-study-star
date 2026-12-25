@@ -174,13 +174,15 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
     }
   };
 
+  const xpWeight = node.xpMultiplier ?? 1;
+
   const handleDiagNext = () => {
     if (diagIdx + 1 < node.diagnosticQuestions.length) {
       setDiagIdx((i) => i + 1);
       setDiagSelected(null);
     } else {
       setDiagDone(true);
-      onStageEvent?.('diagnostic', diagnosticScore, 20);
+      onStageEvent?.('diagnostic', diagnosticScore, Math.round(20 * xpWeight));
     }
   };
 
@@ -228,7 +230,7 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
       setQuizSelected(null);
     } else {
       setQuizDone(true);
-      onStageEvent?.('quiz', firstQuizScore, 35);
+      onStageEvent?.('quiz', firstQuizScore, Math.round(35 * xpWeight));
     }
   };
 
@@ -251,7 +253,7 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
       setCorrIdx((i) => i + 1);
       setCorrSelected(null);
     } else {
-      onStageEvent?.('correction', 100, 25);
+      onStageEvent?.('correction', 100, Math.round(25 * xpWeight));
       setStep(6);
     }
   };
@@ -338,8 +340,11 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
               返回知识图谱
             </button>
 
-            <div className="arena-node-heading">
-              {subjectInfo.name} · {node.title}
+            <div className="arena-node-heading" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <span>{subjectInfo.name} · {node.title}</span>
+              {xpWeight > 1 && (
+                <span className="xp-weight-pill">{xpWeight}× XP 加成</span>
+              )}
             </div>
 
             <div className="combo-pill" title="当前连击">
@@ -1054,7 +1059,9 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
                 </div>
               </div>
               <div className="stat-card">
-                <div className="stat-card-label">获得星耀 XP</div>
+                <div className="stat-card-label">
+                  获得星耀 XP{xpWeight > 1 ? `（${xpWeight}×权重）` : ''}
+                </div>
                 <div
                   className="stat-card-value"
                   style={{ color: 'var(--brand-gold)' }}

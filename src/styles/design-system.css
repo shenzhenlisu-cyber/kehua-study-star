@@ -1784,3 +1784,29 @@ button:disabled {
   opacity: 1;
 }
 
+.xp-weight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #fef3d4;
+  color: #9e5b06;
+  border: 1px solid #f0d083;
+}
+
+.tier-badge-normal {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  background: #edf3f8;
+  color: #365978;
+  border: 1px solid #cfe0ee;
+}
+
+
