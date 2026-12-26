@@ -3,6 +3,7 @@ import {
   Award,
   BarChart3,
   BookOpen,
+  Cat,
   CheckCircle2,
   Compass,
   Flame,
@@ -10,6 +11,7 @@ import {
   Layers,
   Play,
   RefreshCw,
+  Shield,
   Sparkles,
   Star,
   Trophy,
@@ -24,16 +26,25 @@ import {
 } from './data/curriculumIndex';
 import { GRADES, LOOP_STEPS, STUDENT_INFO, SUBJECTS } from './data/curriculumMeta';
 import {
+  DEFAULT_PET_STATE,
+  getPetLevelInfo,
+  getPetStageInfo
+} from './data/petCatalog';
+import {
   createSyncEventId,
+  executePetAction,
   fetchCloudWorkspace,
   mergeCloudWorkspace,
   type CloudWorkspaceResponse,
-  type MergeSyncPayload
+  type MergeSyncPayload,
+  type PetActionPayload,
+  type PetActionResponse
 } from './services/cloudSync';
 import { PasscodeGate } from './components/PasscodeGate';
 import { LearningArena } from './components/LearningArena';
 import { AnalyticsView } from './components/AnalyticsAndMistakes';
 import { TopSchoolsHub } from './components/TopSchoolsHub';
+import { PetCompanionHub } from './components/PetCompanionHub';
 import type {
   GradeId,
   KnowledgeNode,
@@ -41,11 +52,12 @@ import type {
   MasteryStatus,
   MistakeCardDoc,
   NodeTier,
+  PetStateDoc,
   StudyLogDoc,
   SubjectId
 } from './types/learning';
 
-type ActiveTab = 'map' | 'schools' | 'analytics' | 'mistakes';
+type ActiveTab = 'map' | 'pet' | 'schools' | 'analytics' | 'mistakes';
 type TierFilter = 'all' | NodeTier | 'must-memorize' | 'normal-priority';
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -88,6 +100,8 @@ export const App: React.FC = () => {
   const [mistakes, setMistakes] = useState<MistakeCardDoc[]>([]);
   const [logs, setLogs] = useState<StudyLogDoc[]>([]);
   const [studiedSchoolIds, setStudiedSchoolIds] = useState<Record<string, boolean>>({});
+  const [pet, setPet] = useState<PetStateDoc>(DEFAULT_PET_STATE);
+  const [petBusy, setPetBusy] = useState<boolean>(false);
   const [totalXp, setTotalXp] = useState<number>(0);
   const [streakDays, setStreakDays] = useState<number>(1);
 
@@ -99,7 +113,7 @@ export const App: React.FC = () => {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 3000);
+    }, 3200);
   }, []);
 
   const applyServerWorkspace = useCallback(
@@ -108,6 +122,7 @@ export const App: React.FC = () => {
       setMistakes(data.mistakes || []);
       setLogs(data.logs || []);
       setStudiedSchoolIds(data.studiedSchoolIds || {});
+      if (data.pet) setPet(data.pet);
       setTotalXp(data.profile?.totalXp ?? 0);
       setStreakDays(data.profile?.streakDays ?? 1);
       setSyncRevision(data.revision || 1);
@@ -156,6 +171,35 @@ export const App: React.FC = () => {
         console.error(err);
         setSyncStatus('error');
         showToast('本次同步遇到网络波动，点击右上角即可重试合并');
+      }
+    },
+    [passcode, applyServerWorkspace, showToast]
+  );
+
+  const handlePetAction = useCallback(
+    async (
+      payload: PetActionPayload,
+      successMessage?: string
+    ): Promise<PetActionResponse | null> => {
+      if (!passcode) return null;
+      setPetBusy(true);
+      setSyncStatus('syncing');
+      try {
+        const eventId =
+          payload.eventId || createSyncEventId(`pet_${payload.action}`);
+        const res = await executePetAction(passcode, { ...payload, eventId });
+        applyServerWorkspace(res, false);
+        if (successMessage) showToast(successMessage);
+        return res;
+      } catch (err) {
+        console.error(err);
+        setSyncStatus('error');
+        const msg =
+          err instanceof Error ? err.message : '猫咪互动同步失败，请稍后重试';
+        showToast(msg);
+        return null;
+      } finally {
+        setPetBusy(false);
       }
     },
     [passcode, applyServerWorkspace, showToast]
@@ -510,6 +554,15 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
+              id="nav-pet-companion-btn"
+              className={`nav-pill ${activeTab === 'pet' ? 'active' : ''}`}
+              onClick={() => setActiveTab('pet')}
+            >
+              <Cat size={15} />
+              猫咪养成
+            </button>
+            <button
+              type="button"
               id="nav-top-schools-btn"
               className={`nav-pill ${activeTab === 'schools' ? 'active' : ''}`}
               onClick={() => setActiveTab('schools')}
@@ -539,10 +592,16 @@ export const App: React.FC = () => {
           </nav>
 
           <div className="header-actions">
-            <div className="xp-chip" title="累计星耀经验值">
+            <button
+              type="button"
+              className="xp-chip"
+              style={{ border: 'none', cursor: 'pointer' }}
+              onClick={() => setActiveTab('pet')}
+              title={`可用兑换 ${Math.max(0, totalXp - (pet.spentXp || 0))} XP / 累计学习 ${totalXp} XP，点击去喂猫咪`}
+            >
               <Trophy size={14} />
-              <span>{totalXp} XP</span>
-            </div>
+              <span>{Math.max(0, totalXp - (pet.spentXp || 0))} XP</span>
+            </button>
 
             <button
               type="button"
@@ -591,7 +650,7 @@ export const App: React.FC = () => {
                   你好，{STUDENT_INFO.name}！今天向哪一关发起冲锋？
                 </h2>
                 <p className="hero-sub">
-                  当前学习：<strong>{currentGrade.name} · {SUBJECTS[subjectId].name}</strong>（{currentTextbook.publisher}）— 手机、平板、电脑无需第三方账号，学习进度实时自动云端合并！
+                  当前学习：<strong>{currentGrade.name} · {SUBJECTS[subjectId].name}</strong>（{currentTextbook.publisher}）— 闯关赚 XP 喂养你的专属猫咪伙伴，多端实时自动云同步！
                 </p>
               </div>
 
@@ -610,6 +669,53 @@ export const App: React.FC = () => {
                 </div>
               </div>
             </section>
+
+            {(() => {
+              const miniStage = getPetStageInfo(pet.growthValue);
+              const miniLvl = getPetLevelInfo(pet.growthValue);
+              const availXp = Math.max(0, totalXp - (pet.spentXp || 0));
+              return (
+                <div
+                  className="pet-mini-strip"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveTab('pet')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') setActiveTab('pet');
+                  }}
+                >
+                  <div className="pet-mini-left">
+                    <img
+                      src={miniStage.imageUrl}
+                      alt={pet.name}
+                      className="pet-mini-avatar"
+                    />
+                    <div className="pet-mini-text">
+                      <div className="pet-mini-title">
+                        <span>
+                          {pet.name} · Lv.{miniLvl.level} {miniStage.title}
+                        </span>
+                        <span className="food-stat-pill growth">
+                          🌱 养成 {pet.growthValue}
+                        </span>
+                        <span className="food-stat-pill protection">
+                          <Shield size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                          保护 {pet.protectionValue}/100
+                          {pet.shieldCount > 0 ? ` · ${pet.shieldCount}盾` : ''}
+                        </span>
+                      </div>
+                      <div className="pet-mini-sub">
+                        当前可用 <strong>{availXp} XP</strong> 可兑换羊奶、小鱼干、三文鱼罐头与护盾糕喂养{pet.name}！
+                      </div>
+                    </div>
+                  </div>
+                  <span className="pet-mini-cta">
+                    <Cat size={14} />
+                    去喂养猫咪
+                  </span>
+                </div>
+              );
+            })()}
 
             <section className="selector-panel" aria-label="年级与科目切换">
               <div className="selector-row">
@@ -994,6 +1100,17 @@ export const App: React.FC = () => {
           </>
         )}
 
+        {activeTab === 'pet' && (
+          <PetCompanionHub
+            pet={pet}
+            totalXp={totalXp}
+            streakDays={streakDays}
+            busy={petBusy}
+            onPetAction={handlePetAction}
+            onGoToStudy={() => setActiveTab('map')}
+          />
+        )}
+
         {activeTab === 'schools' && (
           <TopSchoolsHub
             studiedSchoolIds={studiedSchoolIds}
@@ -1018,21 +1135,29 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      <nav className="mobile-nav mobile-nav-4" aria-label="移动端底部导航">
+      <nav className="mobile-nav mobile-nav-5" aria-label="移动端底部导航">
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'map' ? 'active' : ''}`}
           onClick={() => setActiveTab('map')}
         >
-          <Compass size={19} />
+          <Compass size={18} />
           <span>知识闯关</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === 'pet' ? 'active' : ''}`}
+          onClick={() => setActiveTab('pet')}
+        >
+          <Cat size={18} />
+          <span>猫咪养成</span>
         </button>
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'schools' ? 'active' : ''}`}
           onClick={() => setActiveTab('schools')}
         >
-          <Award size={19} />
+          <Award size={18} />
           <span>名校Top30</span>
         </button>
         <button
@@ -1040,7 +1165,7 @@ export const App: React.FC = () => {
           className={`mobile-nav-btn ${activeTab === 'analytics' ? 'active' : ''}`}
           onClick={() => setActiveTab('analytics')}
         >
-          <BarChart3 size={19} />
+          <BarChart3 size={18} />
           <span>学情报告</span>
         </button>
         <button
@@ -1048,7 +1173,7 @@ export const App: React.FC = () => {
           className={`mobile-nav-btn ${activeTab === 'mistakes' ? 'active' : ''}`}
           onClick={() => setActiveTab('mistakes')}
         >
-          <BookOpen size={19} />
+          <BookOpen size={18} />
           <span>
             错题本{unresolvedMistakesCount > 0 ? `(${unresolvedMistakesCount})` : ''}
           </span>

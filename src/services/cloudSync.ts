@@ -2,6 +2,7 @@ import type {
   GradeId,
   KnowledgeProgressDoc,
   MistakeCardDoc,
+  PetStateDoc,
   StudentProfileDoc,
   StudyLogDoc,
   SubjectId
@@ -19,6 +20,7 @@ export interface CloudWorkspaceResponse {
   mistakes: MistakeCardDoc[];
   logs: StudyLogDoc[];
   studiedSchoolIds: Record<string, boolean>;
+  pet: PetStateDoc;
 }
 
 export interface MergeSyncPayload {
@@ -34,6 +36,22 @@ export interface MergeSyncPayload {
   mistakeUpdates?: Array<Omit<MistakeCardDoc, 'id' | 'ownerId'>>;
   newLogs?: Array<Omit<StudyLogDoc, 'ownerId'> & { id: string }>;
   studiedSchoolsUpdates?: Record<string, { studied: boolean; updatedAt: string }>;
+}
+
+export interface PetActionPayload {
+  action: 'buy_and_feed' | 'buy' | 'feed' | 'rename' | 'pet';
+  foodId?: string;
+  name?: string;
+  eventId?: string;
+}
+
+export interface PetActionResponse extends CloudWorkspaceResponse {
+  petEventResult?: {
+    gainedShields: number;
+    growthGain: number;
+    protectionGain: number;
+    xpSpent: number;
+  };
 }
 
 export async function fetchCloudWorkspace(
@@ -69,6 +87,25 @@ export async function mergeCloudWorkspace(
     throw new Error(data.message || '云端合并同步失败');
   }
   return data as CloudWorkspaceResponse;
+}
+
+export async function executePetAction(
+  passcode: string,
+  payload: PetActionPayload
+): Promise<PetActionResponse> {
+  const res = await fetch('/api/pet/action', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Access-Passcode': passcode
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.message || '猫咪互动同步失败，请稍后重试');
+  }
+  return data as PetActionResponse;
 }
 
 export function createSyncEventId(prefix: string): string {

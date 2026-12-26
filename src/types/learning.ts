@@ -183,3 +183,42 @@ export interface StudyLogDoc {
   xpEarned: number;
   createdAt: string;
 }
+
+export interface PetFoodItem {
+  id: string;
+  name: string;
+  emoji: string;
+  xpCost: number;
+  growthGain: number;
+  protectionGain: number;
+  tag: string;
+  accent: 'milk' | 'fish' | 'meat' | 'salmon' | 'shield' | 'feast';
+  description: string;
+  catReaction: string;
+}
+
+export interface PetFeedLog {
+  id: string;
+  type: 'buy_and_feed' | 'buy' | 'feed';
+  foodId: string;
+  foodName: string;
+  xpSpent: number;
+  growthGain: number;
+  protectionGain: number;
+  createdAt: string;
+}
+
+export interface PetStateDoc {
+  name: string;
+  nameUpdatedAt: string;
+  growthValue: number;
+  protectionValue: number;
+  shieldCount: number;
+  spentXp: number;
+  inventory: Record<string, number>;
+  totalFeeds: number;
+  pettingCount: number;
+  lastFedAt: string | null;
+  feedLogs: PetFeedLog[];
+}
+
