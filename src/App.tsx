@@ -45,6 +45,7 @@ import { LearningArena } from './components/LearningArena';
 import { AnalyticsView } from './components/AnalyticsAndMistakes';
 import { TopSchoolsHub } from './components/TopSchoolsHub';
 import { PetCompanionHub } from './components/PetCompanionHub';
+import { AnimatedCatAvatar } from './components/AnimatedCatAvatar';
 import type {
   GradeId,
   KnowledgeNode,
@@ -685,11 +686,21 @@ export const App: React.FC = () => {
                   }}
                 >
                   <div className="pet-mini-left">
-                    <img
-                      src={miniStage.imageUrl}
-                      alt={pet.name}
-                      className="pet-mini-avatar"
-                    />
+                    <div className="pet-mini-avatar-live">
+                      <AnimatedCatAvatar
+                        stage={miniStage.stage}
+                        action="idle"
+                        mood={
+                          pet.shieldCount > 0 || pet.protectionValue >= 80
+                            ? 'radiant'
+                            : pet.protectionValue >= 45
+                              ? 'happy'
+                              : 'hungry'
+                        }
+                        hasShield={pet.shieldCount > 0 || pet.protectionValue >= 60}
+                        size="mini"
+                      />
+                    </div>
                     <div className="pet-mini-text">
                       <div className="pet-mini-title">
                         <span>

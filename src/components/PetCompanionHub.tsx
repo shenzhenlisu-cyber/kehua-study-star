@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Clock,
   Compass,
   Edit3,
   Heart,
+  Moon,
+  Music,
   Package,
   Shield,
   Sparkles,
@@ -22,6 +24,7 @@ import {
   getPetMoodMeta,
   getPetStageInfo
 } from '../data/petCatalog';
+import { AnimatedCatAvatar, type CatAnimationState } from './AnimatedCatAvatar';
 import type { PetFoodItem, PetStateDoc } from '../types/learning';
 import type { PetActionPayload, PetActionResponse } from '../services/cloudSync';
 
@@ -73,6 +76,12 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
     () => getPetMoodMeta(pet.protectionValue, pet.shieldCount),
     [pet.protectionValue, pet.shieldCount]
   );
+  const moodKey: 'radiant' | 'happy' | 'hungry' =
+    moodInfo.badgeClass === 'mood-radiant'
+      ? 'radiant'
+      : moodInfo.badgeClass === 'mood-happy'
+        ? 'happy'
+        : 'hungry';
   const todayDecaySummary = useMemo(() => {
     const summary = pet.lastDecaySummary;
     if (!summary) return null;
@@ -82,11 +91,30 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
   }, [pet.lastDecaySummary]);
 
   const [speech, setSpeech] = useState<string>(moodInfo.quote);
-  const [catAnim, setCatAnim] = useState<'idle' | 'eat' | 'pet'>('idle');
+  const [catAnim, setCatAnim] = useState<CatAnimationState>('idle');
+  const [eatingEmoji, setEatingEmoji] = useState<string | null>(null);
   const [burst, setBurst] = useState<FloatingBurst | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(pet.name);
   const [quoteIdx, setQuoteIdx] = useState(0);
+  const animTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (animTimerRef.current) window.clearTimeout(animTimerRef.current);
+    };
+  }, []);
+
+  const playTimedAnim = (next: CatAnimationState, durationMs: number) => {
+    if (animTimerRef.current) window.clearTimeout(animTimerRef.current);
+    setCatAnim(next);
+    if (next !== 'eat') setEatingEmoji(null);
+    animTimerRef.current = window.setTimeout(() => {
+      setCatAnim('idle');
+      setEatingEmoji(null);
+      animTimerRef.current = null;
+    }, durationMs);
+  };
 
   const inventoryItems = useMemo(() => {
     return PET_FOOD_CATALOG.filter((f) => (pet.inventory?.[f.id] || 0) > 0).map(
@@ -104,7 +132,8 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
     nextGrowth: number
   ) => {
     const nextStage = getPetStageInfo(nextGrowth);
-    setCatAnim('eat');
+    setEatingEmoji(food.emoji);
+    playTimedAnim('eat', 1650);
     setBurst({
       id: Date.now(),
       emoji: food.emoji,
@@ -119,10 +148,9 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
     } else {
       setSpeech(food.catReaction);
     }
-    window.setTimeout(() => setCatAnim('idle'), 900);
     window.setTimeout(() => {
-      setBurst((cur) => (cur && Date.now() - cur.id >= 1400 ? null : cur));
-    }, 1500);
+      setBurst((cur) => (cur && Date.now() - cur.id >= 1500 ? null : cur));
+    }, 1600);
   };
 
   const handleBuyAndFeed = async (food: PetFoodItem) => {
@@ -149,6 +177,7 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
       `已兑换 1 份「${food.name}」放入猫粮柜（-${food.xpCost} XP）`
     );
     if (res) {
+      playTimedAnim('cheer', 1300);
       setSpeech(`耶！猫粮柜里多了一份「${food.name}」，随时都可以喂给我吃哦～`);
     }
   };
@@ -171,14 +200,33 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
   };
 
   const handlePetCat = async () => {
-    setCatAnim('pet');
+    playTimedAnim('pet', 1400);
     const nextQuote = PET_INTERACTION_QUOTES[quoteIdx % PET_INTERACTION_QUOTES.length];
     setQuoteIdx((i) => i + 1);
     setSpeech(nextQuote);
-    window.setTimeout(() => setCatAnim('idle'), 650);
     if (!busy) {
       await onPetAction({ action: 'pet' });
     }
+  };
+
+  const handlePlayToy = () => {
+    playTimedAnim('play', 2200);
+    setSpeech('喵哈哈！抓到毛线球啦～学累了就和我玩一会儿，马上恢复专注力！');
+  };
+
+  const handleCheerDance = () => {
+    playTimedAnim('cheer', 2200);
+    setSpeech('啦啦啦～嘉英最棒！再拿下一关绿灯精通，本喵为你跳星光加油舞！');
+  };
+
+  const handleNapRest = () => {
+    if (catAnim === 'nap') {
+      playTimedAnim('play', 1100);
+      setSpeech('呼～伸个大懒腰睡醒啦！立刻陪嘉英开始今天的高效学习！');
+      return;
+    }
+    playTimedAnim('nap', 4200);
+    setSpeech('呼噜呼噜… Zzz… 小眯一会儿养足精神（点我一下就能叫醒我哦～）');
   };
 
   const handleSaveName = async () => {
@@ -190,6 +238,7 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
     );
     if (res) {
       setEditingName(false);
+      playTimedAnim('cheer', 1400);
       setSpeech(`喵呜～以后我就叫「${trimmed}」啦，请嘉英多多关照！`);
     }
   };
@@ -245,10 +294,13 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
             {stageInfo.hasCrownAura && (
               <span className="pet-crown-tag">👑 星冠宗师</span>
             )}
-            <img
-              src={stageInfo.imageUrl}
-              alt={`${pet.name} - ${stageInfo.title}`}
-              className="pet-avatar-img"
+            <AnimatedCatAvatar
+              stage={stageInfo.stage}
+              action={catAnim}
+              mood={moodKey}
+              hasShield={hasShieldGlow}
+              eatingEmoji={eatingEmoji}
+              size="hero"
             />
 
             {burst && (
@@ -267,11 +319,47 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
             {catAnim === 'pet' && (
               <div className="pet-heart-float" aria-hidden="true">
                 <Heart size={20} fill="#e65555" color="#e65555" />
+                <Heart size={14} fill="#f48b8b" color="#f48b8b" style={{ marginLeft: 4 }} />
               </div>
             )}
           </button>
 
-          <p className="pet-tap-hint">点击猫咪摸摸头互动 · 累计抚摸 {pet.pettingCount} 次</p>
+          {/* 趣味互动快捷按钮栏 */}
+          <div className="pet-play-bar" aria-label="猫咪趣味互动">
+            <button
+              type="button"
+              className={`pet-play-btn ${catAnim === 'pet' ? 'active' : ''}`}
+              onClick={() => void handlePetCat()}
+            >
+              <Heart size={13} />
+              摸摸头
+            </button>
+            <button
+              type="button"
+              className={`pet-play-btn ${catAnim === 'play' ? 'active' : ''}`}
+              onClick={handlePlayToy}
+            >
+              🧶 玩毛线球
+            </button>
+            <button
+              type="button"
+              className={`pet-play-btn ${catAnim === 'cheer' ? 'active' : ''}`}
+              onClick={handleCheerDance}
+            >
+              <Music size={13} />
+              唱歌加油
+            </button>
+            <button
+              type="button"
+              className={`pet-play-btn ${catAnim === 'nap' ? 'active' : ''}`}
+              onClick={handleNapRest}
+            >
+              <Moon size={13} />
+              {catAnim === 'nap' ? '叫醒它' : '打个盹'}
+            </button>
+          </div>
+
+          <p className="pet-tap-hint">点击猫咪或按钮随时互动 · 累计抚摸 {pet.pettingCount} 次</p>
         </div>
 
         <div className="pet-stage-dashboard">
@@ -443,7 +531,14 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
                     isCurrent ? 'current' : ''
                   }`}
                 >
-                  <img src={st.imageUrl} alt={st.title} className="evo-thumb" />
+                  <div className="evo-thumb-wrap">
+                    <AnimatedCatAvatar
+                      stage={st.stage}
+                      action="idle"
+                      mood="happy"
+                      size="thumb"
+                    />
+                  </div>
                   <div className="evo-meta">
                     <span className="evo-title">{st.title}</span>
                     <span className="evo-req">
