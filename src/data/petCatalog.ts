@@ -176,8 +176,11 @@ export function getPetMoodMeta(protectionValue: number, shieldCount: number) {
   };
 }
 
+export const PET_DAILY_DECAY_AMOUNT = 100;
+
 export const PET_INTERACTION_QUOTES = [
   '喵呜～摸摸头好舒服！嘉英今天也超级认真，给你点一万个赞！',
+  '每天 0:00 本喵都会消耗 100 点养成值和 100 点保护值，记得每天来学习打卡喂我吃大餐哦！',
   '偷偷告诉你：五上道法必背有 1.5 倍 XP，语文进阶有 2 倍 XP，赚猫粮最快啦！',
   '咕噜咕噜～错题本清零一题，本喵的耳朵就会开心得抖一抖！',
   '每攒满 100 点保护值，本喵就会为你凝结一枚金色「连胜守护盾」哦！',

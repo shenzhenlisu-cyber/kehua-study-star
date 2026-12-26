@@ -705,7 +705,7 @@ export const App: React.FC = () => {
                         </span>
                       </div>
                       <div className="pet-mini-sub">
-                        当前可用 <strong>{availXp} XP</strong> 可兑换羊奶、小鱼干、三文鱼罐头与护盾糕喂养{pet.name}！
+                        每日 0:00 自动消耗 100 养成/100 保护 · 当前可用 <strong>{availXp} XP</strong>，每天打卡喂养{pet.name}保持满满活力！
                       </div>
                     </div>
                   </div>

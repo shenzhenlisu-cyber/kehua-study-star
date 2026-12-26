@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
+  Clock,
   Compass,
   Edit3,
   Heart,
@@ -13,6 +14,7 @@ import {
   X
 } from 'lucide-react';
 import {
+  PET_DAILY_DECAY_AMOUNT,
   PET_FOOD_CATALOG,
   PET_INTERACTION_QUOTES,
   PET_STAGES,
@@ -43,6 +45,19 @@ interface FloatingBurst {
   gainedShields: number;
 }
 
+function getChinaTodayStr(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
   pet,
   totalXp,
@@ -58,6 +73,13 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
     () => getPetMoodMeta(pet.protectionValue, pet.shieldCount),
     [pet.protectionValue, pet.shieldCount]
   );
+  const todayDecaySummary = useMemo(() => {
+    const summary = pet.lastDecaySummary;
+    if (!summary) return null;
+    if (summary.date !== getChinaTodayStr()) return null;
+    if (summary.growthLost <= 0 && summary.protectionLost <= 0) return null;
+    return summary;
+  }, [pet.lastDecaySummary]);
 
   const [speech, setSpeech] = useState<string>(moodInfo.quote);
   const [catAnim, setCatAnim] = useState<'idle' | 'eat' | 'pet'>('idle');
@@ -187,6 +209,23 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
 
   return (
     <div className="pet-hub-wrapper">
+      {todayDecaySummary && (
+        <div className="pet-decay-alert-banner" role="status">
+          <Clock size={18} style={{ flexShrink: 0 }} />
+          <span>
+            新的一天打卡提醒：经过{' '}
+            <strong>{todayDecaySummary.daysElapsed}</strong> 天日常消耗，{pet.name}
+            消耗了{' '}
+            <strong>养成值 -{todayDecaySummary.growthLost}</strong>、
+            <strong>保护值 -{todayDecaySummary.protectionLost}</strong>
+            {todayDecaySummary.shieldsConsumed > 0
+              ? `（消耗 ${todayDecaySummary.shieldsConsumed} 枚守护盾）`
+              : ''}
+            。快通过学习闯关赚 XP 给它投喂美食、保持元气成长吧！
+          </span>
+        </div>
+      )}
+
       {/* ==================== 顶部猫咪互动舞台 ==================== */}
       <section className="pet-stage-card">
         <div className="pet-stage-visual">
@@ -301,6 +340,14 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
           </div>
 
           <p className="pet-stage-desc">{stageInfo.subtitle}</p>
+
+          <div className="pet-decay-rule-bar">
+            <Clock size={14} style={{ flexShrink: 0 }} />
+            <span>
+              每日 0:00 自动消耗：养成值 -{PET_DAILY_DECAY_AMOUNT} · 保护值 -
+              {PET_DAILY_DECAY_AMOUNT}（最低归 0），每天学习打卡赚 XP 喂养即可稳步进化！
+            </span>
+          </div>
 
           {/* XP 钱包栏 */}
           <div className="pet-wallet-grid">
@@ -562,6 +609,7 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
         ) : (
           <ul className="pet-log-list">
             {pet.feedLogs.map((log) => {
+              const isDecay = log.type === 'daily_decay';
               const foodMeta = PET_FOOD_CATALOG.find((f) => f.id === log.foodId);
               const timeStr = new Date(log.createdAt).toLocaleString('zh-CN', {
                 month: '2-digit',
@@ -569,23 +617,31 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
                 hour: '2-digit',
                 minute: '2-digit'
               });
-              const actionText =
-                log.type === 'buy_and_feed'
-                  ? '兑换并喂食'
+              const actionText = isDecay
+                ? log.foodName
+                : log.type === 'buy_and_feed'
+                  ? `兑换并喂食「${log.foodName}」`
                   : log.type === 'buy'
-                    ? '兑换存入粮柜'
-                    : '从粮柜投喂';
+                    ? `兑换存入粮柜「${log.foodName}」`
+                    : `从粮柜投喂「${log.foodName}」`;
               return (
-                <li key={log.id} className="pet-log-item">
-                  <span className="pet-log-emoji">{foodMeta?.emoji || '🐾'}</span>
+                <li
+                  key={log.id}
+                  className={`pet-log-item ${isDecay ? 'decay' : ''}`}
+                >
+                  <span className="pet-log-emoji">
+                    {isDecay ? '⏰' : foodMeta?.emoji || '🐾'}
+                  </span>
                   <div className="pet-log-main">
-                    <strong>
-                      {actionText}「{log.foodName}」
-                    </strong>
+                    <strong>{actionText}</strong>
                     <span className="pet-log-meta">
-                      {log.xpSpent > 0 ? `消耗 ${log.xpSpent} XP` : '消耗猫粮柜库存'}
-                      {log.growthGain > 0 ? ` · 养成 +${log.growthGain}` : ''}
-                      {log.protectionGain > 0 ? ` · 保护 +${log.protectionGain}` : ''}
+                      {isDecay
+                        ? `每日自动消耗：养成 ${log.growthGain} · 保护 ${log.protectionGain}`
+                        : `${
+                            log.xpSpent > 0 ? `消耗 ${log.xpSpent} XP` : '消耗猫粮柜库存'
+                          }${log.growthGain > 0 ? ` · 养成 +${log.growthGain}` : ''}${
+                            log.protectionGain > 0 ? ` · 保护 +${log.protectionGain}` : ''
+                          }`}
                     </span>
                   </div>
                   <span className="pet-log-time">{timeStr}</span>

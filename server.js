@@ -131,7 +131,10 @@ const PET_FOOD_CATALOG = {
   }
 };
 
+const PET_DAILY_DECAY = 100;
+
 function createDefaultPetState(now = new Date().toISOString()) {
+  const today = getChinaDateStr(new Date(now));
   return {
     name: '小科喵',
     nameUpdatedAt: now,
@@ -143,6 +146,8 @@ function createDefaultPetState(now = new Date().toISOString()) {
     totalFeeds: 0,
     pettingCount: 0,
     lastFedAt: null,
+    lastDecayDate: today,
+    lastDecaySummary: null,
     feedLogs: [],
     processedEventIds: []
   };
@@ -160,6 +165,24 @@ function normalizePetState(rawPet, now = new Date().toISOString()) {
       }
     }
   }
+  const lastDecayDate =
+    typeof rawPet.lastDecayDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawPet.lastDecayDate)
+      ? rawPet.lastDecayDate
+      : '';
+  const rawSummary = rawPet.lastDecaySummary;
+  const lastDecaySummary =
+    rawSummary &&
+    typeof rawSummary === 'object' &&
+    typeof rawSummary.date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(rawSummary.date)
+      ? {
+          date: rawSummary.date,
+          daysElapsed: clampInt(rawSummary.daysElapsed, 0, 3650, 0),
+          growthLost: clampInt(rawSummary.growthLost, 0, 1000000, 0),
+          protectionLost: clampInt(rawSummary.protectionLost, 0, 1000000, 0),
+          shieldsConsumed: clampInt(rawSummary.shieldsConsumed, 0, 9999, 0)
+        }
+      : null;
   return {
     name: cleanStr(rawPet.name, 12, base.name) || base.name,
     nameUpdatedAt: cleanIso(rawPet.nameUpdatedAt, base.nameUpdatedAt),
@@ -171,11 +194,79 @@ function normalizePetState(rawPet, now = new Date().toISOString()) {
     totalFeeds: clampInt(rawPet.totalFeeds, 0, 100000, 0),
     pettingCount: clampInt(rawPet.pettingCount, 0, 100000, 0),
     lastFedAt: rawPet.lastFedAt ? cleanIso(rawPet.lastFedAt, null) : null,
+    lastDecayDate,
+    lastDecaySummary,
     feedLogs: Array.isArray(rawPet.feedLogs) ? rawPet.feedLogs.slice(0, 20) : [],
     processedEventIds: Array.isArray(rawPet.processedEventIds)
       ? rawPet.processedEventIds.slice(-80)
       : []
   };
+}
+
+function applyDailyPetDecay(rawPet, now = new Date().toISOString()) {
+  const pet = normalizePetState(rawPet, now);
+  const today = getChinaDateStr(new Date(now));
+
+  if (!pet.lastDecayDate) {
+    pet.lastDecayDate = today;
+    return { pet, changed: true };
+  }
+
+  const todayMs = Date.parse(`${today}T00:00:00Z`);
+  const prevMs = Date.parse(`${pet.lastDecayDate}T00:00:00Z`);
+  const daysElapsed = Math.round((todayMs - prevMs) / 86400000);
+
+  if (!Number.isFinite(daysElapsed) || daysElapsed <= 0) {
+    return { pet, changed: false };
+  }
+
+  const decayAmount = daysElapsed * PET_DAILY_DECAY;
+  const prevGrowth = pet.growthValue;
+  const nextGrowth = Math.max(0, prevGrowth - decayAmount);
+  const growthLost = prevGrowth - nextGrowth;
+
+  const prevShields = pet.shieldCount;
+  const prevTotalProtection = prevShields * 100 + pet.protectionValue;
+  const nextTotalProtection = Math.max(0, prevTotalProtection - decayAmount);
+  const protectionLost = prevTotalProtection - nextTotalProtection;
+  const nextShields = Math.floor(nextTotalProtection / 100);
+  const nextProtectionValue = nextTotalProtection % 100;
+  const shieldsConsumed = Math.max(0, prevShields - nextShields);
+
+  pet.growthValue = nextGrowth;
+  pet.shieldCount = nextShields;
+  pet.protectionValue = nextProtectionValue;
+  pet.lastDecayDate = today;
+  pet.lastDecaySummary = {
+    date: today,
+    daysElapsed,
+    growthLost,
+    protectionLost,
+    shieldsConsumed
+  };
+
+  if (growthLost > 0 || protectionLost > 0) {
+    const decayLogId = `decay_${today}`;
+    const alreadyLogged = (pet.feedLogs || []).some((l) => l && l.id === decayLogId);
+    if (!alreadyLogged) {
+      pet.feedLogs = [
+        {
+          id: decayLogId,
+          type: 'daily_decay',
+          foodId: 'daily_decay',
+          foodName:
+            daysElapsed > 1 ? `每日日常消耗（${daysElapsed}天）` : '每日日常消耗',
+          xpSpent: 0,
+          growthGain: -growthLost,
+          protectionGain: -protectionLost,
+          createdAt: now
+        },
+        ...(pet.feedLogs || [])
+      ].slice(0, 20);
+    }
+  }
+
+  return { pet, changed: true };
 }
 
 function createDefaultWorkspace() {
@@ -439,7 +530,7 @@ function mergeWorkspaceState(existing, payload) {
     mistakesMap: boundedMistakesMap,
     logs: mergedLogs,
     studiedSchools: nextStudiedSchools,
-    pet: normalizePetState(base.pet, now),
+    pet: applyDailyPetDecay(base.pet, now).pet,
     legacyMigratedAt: base.legacyMigratedAt || null,
     revision: (base.revision || 0) + 1,
     serverUpdatedAt: now
@@ -611,7 +702,27 @@ app.get('/api/sync/state', requirePasscode, async (_req, res) => {
       const recovered = await recoverLegacyFirestoreData();
       return res.json(formatWorkspaceResponse(recovered.workspace));
     }
-    return res.json(formatWorkspaceResponse(snap.data()));
+    const currentData = snap.data();
+    const today = getChinaDateStr();
+    if (!currentData?.pet?.lastDecayDate || currentData.pet.lastDecayDate !== today) {
+      const settled = await firestoreDb.runTransaction(async (tx) => {
+        const freshSnap = await tx.get(docRef);
+        const existing = freshSnap.exists ? freshSnap.data() : createDefaultWorkspace();
+        const now = new Date().toISOString();
+        const { pet: decayedPet, changed } = applyDailyPetDecay(existing.pet, now);
+        if (!changed) return existing;
+        const nextWs = {
+          ...existing,
+          pet: decayedPet,
+          revision: (existing.revision || 0) + 1,
+          serverUpdatedAt: now
+        };
+        tx.set(docRef, nextWs);
+        return nextWs;
+      });
+      return res.json(formatWorkspaceResponse(settled));
+    }
+    return res.json(formatWorkspaceResponse(currentData));
   } catch (err) {
     console.error('Sync state read failed:', err);
     return res.status(503).json({
@@ -676,7 +787,7 @@ app.post('/api/pet/action', requirePasscode, async (req, res) => {
       const snap = await tx.get(docRef);
       const existing = snap.exists ? snap.data() : createDefaultWorkspace();
       const now = new Date().toISOString();
-      const pet = normalizePetState(existing.pet, now);
+      const { pet } = applyDailyPetDecay(existing.pet, now);
       const totalXp = clampInt(existing.profile?.totalXp, 0, 1000000, 0);
       const availableXp = Math.max(0, totalXp - pet.spentXp);
 

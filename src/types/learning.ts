@@ -199,13 +199,21 @@ export interface PetFoodItem {
 
 export interface PetFeedLog {
   id: string;
-  type: 'buy_and_feed' | 'buy' | 'feed';
+  type: 'buy_and_feed' | 'buy' | 'feed' | 'daily_decay';
   foodId: string;
   foodName: string;
   xpSpent: number;
   growthGain: number;
   protectionGain: number;
   createdAt: string;
+}
+
+export interface PetDecaySummary {
+  date: string;
+  daysElapsed: number;
+  growthLost: number;
+  protectionLost: number;
+  shieldsConsumed: number;
 }
 
 export interface PetStateDoc {
@@ -219,6 +227,8 @@ export interface PetStateDoc {
   totalFeeds: number;
   pettingCount: number;
   lastFedAt: string | null;
+  lastDecayDate?: string;
+  lastDecaySummary?: PetDecaySummary | null;
   feedLogs: PetFeedLog[];
 }
 
