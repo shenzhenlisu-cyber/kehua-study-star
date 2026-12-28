@@ -441,7 +441,7 @@ function mergeWorkspaceState(existing, payload) {
       continue;
     }
     if (!logById.has(logId)) {
-      const xpEarned = clampInt(rawLog.xpEarned, 0, 1000, 0);
+      const xpEarned = clampInt(rawLog.xpEarned, 0, 2000, 0);
       const entry = {
         id: logId,
         ownerId: LEARNER_DOC_ID,

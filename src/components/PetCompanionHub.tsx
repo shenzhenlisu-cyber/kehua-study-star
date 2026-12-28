@@ -614,7 +614,7 @@ export const PetCompanionHub: React.FC<PetCompanionHubProps> = ({
               XP 猫咪美食商店（消耗 XP 越多，养成值与保护值加成越丰厚）
             </h3>
             <p>
-              当前可用余额：<strong>{availableXp} XP</strong> · 提示：五上道法必背享 1.5× XP，全学段语文进阶享 2× XP！
+              当前可用余额：<strong>{availableXp} XP</strong> · 提示：数学闯关享 <strong>3× 超高 XP + 专属惊喜彩蛋</strong>，语文进阶 2× XP，五上道法必背 1.5× XP！
             </p>
           </div>
         </div>

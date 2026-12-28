@@ -15,7 +15,8 @@ import {
   XCircle,
   Zap
 } from 'lucide-react';
-import { LOOP_STEPS, SUBJECTS } from '../data/curriculumMeta';
+import { LOOP_STEPS, STUDENT_INFO, SUBJECTS } from '../data/curriculumMeta';
+import { MathEasterEggModal } from './MathEasterEggModal';
 import type {
   KnowledgeNode,
   LoopStep,
@@ -38,6 +39,8 @@ interface StageCompletionPayload {
 interface LearningArenaProps {
   node: KnowledgeNode;
   initialStep?: LoopStep;
+  petName?: string;
+  petStage?: 1 | 2 | 3 | 4;
   onExit: () => void;
   onStageEvent?: (
     stage: 'diagnostic' | 'quiz' | 'correction' | 'retest' | 'mastered',
@@ -70,6 +73,8 @@ interface MissedRecord {
 export const LearningArena: React.FC<LearningArenaProps> = ({
   node,
   initialStep = 1,
+  petName = '小科喵',
+  petStage = 1,
   onExit,
   onStageEvent,
   onComplete
@@ -116,6 +121,7 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
     retestScore: number;
     xpEarned: number;
   } | null>(null);
+  const [showMathEasterEgg, setShowMathEasterEgg] = useState<boolean>(false);
 
   const subjectInfo = SUBJECTS[node.subjectId];
 
@@ -306,6 +312,9 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
     }));
 
     setFinishedSummary({ status, stars, retestScore: score, xpEarned });
+    if (node.subjectId === 'math') {
+      setShowMathEasterEgg(true);
+    }
     onComplete({
       node,
       status,
@@ -323,6 +332,7 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
     setRetestSelected(null);
     setRetestCorrect(0);
     setFinishedSummary(null);
+    setShowMathEasterEgg(false);
   };
 
   return (
@@ -1072,6 +1082,16 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
             </div>
 
             <div className="btn-row" style={{ justifyContent: 'center' }}>
+              {node.subjectId === 'math' && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowMathEasterEgg(true)}
+                >
+                  <Sparkles size={16} />
+                  再看一次数学彩蛋 🎁
+                </button>
+              )}
               {finishedSummary.status !== 'green' && (
                 <button
                   type="button"
@@ -1094,6 +1114,19 @@ export const LearningArena: React.FC<LearningArenaProps> = ({
           </section>
         )}
       </main>
+
+      {showMathEasterEgg && finishedSummary && node.subjectId === 'math' && (
+        <MathEasterEggModal
+          studentName={STUDENT_INFO.name}
+          nodeTitle={node.title}
+          score={finishedSummary.retestScore}
+          status={finishedSummary.status}
+          xpEarned={finishedSummary.xpEarned}
+          petName={petName}
+          petStage={petStage}
+          onClose={() => setShowMathEasterEgg(false)}
+        />
+      )}
     </div>
   );
 };

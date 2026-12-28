@@ -513,6 +513,8 @@ export const App: React.FC = () => {
         {toast && <div className="toast-pill">{toast}</div>}
         <LearningArena
           node={activeNode}
+          petName={pet.name}
+          petStage={getPetStageInfo(pet.growthValue).stage}
           onExit={() => {
             setActiveNode(null);
             void pullCloudState(passcode, false);
@@ -952,7 +954,7 @@ export const App: React.FC = () => {
                                 : node.tierLabel || '进阶拔高'}
                             </span>
                           )}
-                          {!isAdv && xpMult > 1 && (
+                          {!(isChineseSubject && isAdv) && xpMult > 1 && (
                             <span className="xp-weight-pill">
                               {xpMult}× XP 加成
                             </span>
@@ -1103,9 +1105,22 @@ export const App: React.FC = () => {
               }
 
               return (
-                <div className="nodes-grid">
-                  {visibleNodes.map(renderNodeCard)}
-                </div>
+                <>
+                  {subjectId === 'math' && (
+                    <div className="math-bonus-banner">
+                      <span className="math-bonus-title">
+                        <Sparkles size={16} />
+                        数学狂欢 3× XP 超倍加成已开启！
+                      </span>
+                      <span className="math-bonus-sub">
+                        所有数学关卡全程享 3 倍经验，通关还解锁专属惊喜彩蛋，海量 XP 快速喂养 {pet.name}！
+                      </span>
+                    </div>
+                  )}
+                  <div className="nodes-grid">
+                    {visibleNodes.map(renderNodeCard)}
+                  </div>
+                </>
               );
             })()}
           </>

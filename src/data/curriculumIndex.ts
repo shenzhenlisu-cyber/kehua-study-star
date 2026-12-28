@@ -85,7 +85,17 @@ function applyXpAndTierRules(node: KnowledgeNode): KnowledgeNode {
     };
   }
 
-  // 2. 所有年级（五年级至高三）语文：明确区分「普通」和「进阶」，进阶 XP 权重为普通的 2 倍
+  // 2. 所有年级（五年级至高三）数学：XP 权重提升为目前的 3 倍，鼓励多刷数学题
+  if (node.subjectId === 'math') {
+    const xpMultiplier = 3;
+    return {
+      ...node,
+      xpMultiplier,
+      xpReward: Math.round(node.xpReward * xpMultiplier)
+    };
+  }
+
+  // 3. 所有年级（五年级至高三）语文：明确区分「普通」和「进阶」，进阶 XP 权重为普通的 2 倍
   if (node.subjectId === 'chinese') {
     const isAdvanced =
       node.tier === 'advanced' || node.id === 'g5-zh-khs-recite';
